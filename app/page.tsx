@@ -170,6 +170,25 @@ function previewMaskedPhone(value: string): string | null {
   return `(${digits.slice(0, 2)}) 9****-${digits.slice(-4)}`;
 }
 
+function formatIsoToPtBr(isoDate: string): string {
+  if (!isoDate) return "";
+  const parsed = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function extractIsoFromLabel(label: string, fallbackIso: string): string {
+  const brMatch = label.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (brMatch) {
+    return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+  }
+  return fallbackIso;
+}
+
 function LargeStickerCard({
   src,
   alt,
@@ -231,6 +250,8 @@ function getHeroHeadline(seasonId: SeasonId): string {
 }
 
 export default function ComerForaApp() {
+  const todayISO = new Date().toISOString().split("T")[0];
+
   const [tab, setTab] = useState<"partner" | "user">("partner");
   const [partnerSubTab, setPartnerSubTab] = useState<"idle" | "events" | "winback">("idle");
   const [userSubTab, setUserSubTab] = useState<"realtime" | "concierge" | "calendar" | "winback">(
@@ -254,6 +275,7 @@ export default function ComerForaApp() {
   // Partner Idle Campaign state (2-step: Draft -> Review -> Publish)
   const [selectedRestId, setSelectedRestId] = useState("");
   const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
+  const [idlePromoDate, setIdlePromoDate] = useState<string>(todayISO);
   const [desiredDiscount, setDesiredDiscount] = useState(40);
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [publishingDraft, setPublishingDraft] = useState(false);
@@ -267,7 +289,8 @@ export default function ComerForaApp() {
 
   // Partner Seasonal Events & Confraternização state
   const [eventSeasonId, setEventSeasonId] = useState<SeasonId>("dezembro");
-  const [eventDateLabel, setEventDateLabel] = useState("19 Dez 2026 • Sábado (20h00)");
+  const [eventDateISO, setEventDateISO] = useState<string>("2026-12-19");
+  const [eventDateLabel, setEventDateLabel] = useState("19/12/2026 • Sábado (20h00)");
   const [eventSlotId, setEventSlotId] = useState<number | null>(null);
   const [eventGroupSize, setEventGroupSize] = useState(12);
   const [eventDiscount, setEventDiscount] = useState(20);
@@ -319,6 +342,7 @@ export default function ComerForaApp() {
   const [activeCardKey, setActiveCardKey] = useState<string | null>(null);
   const [reservedSpotsByTarget, setReservedSpotsByTarget] = useState<Record<string, number>>({});
   const [activeReservation, setActiveReservation] = useState<ActiveReservation | null>(null);
+  const [reservationDate, setReservationDate] = useState<string>(todayISO);
   const [partySize, setPartySize] = useState(2);
   const [phone, setPhone] = useState("");
   const [phoneOptin, setPhoneOptin] = useState(false);
@@ -472,7 +496,7 @@ export default function ComerForaApp() {
 
       return {
         id: item.raw.id,
-        dateISO: "2026-12-19",
+        dateISO: extractIsoFromLabel(item.meta.dateLabel, "2026-12-19"),
         dateLabel: item.meta.dateLabel,
         seasonId: item.meta.seasonId,
         title: item.meta.cleanTitle,
@@ -611,9 +635,15 @@ export default function ComerForaApp() {
             : [],
       };
 
+      const formattedDate = formatIsoToPtBr(idlePromoDate);
+      const baseDescription = String(sug.draft.description || "");
+      const descWithDate = formattedDate
+        ? `${baseDescription} (Válido em ${formattedDate})`
+        : baseDescription;
+
       setDraftPreview({
         title: sug.draft.title,
-        description: sug.draft.description,
+        description: descWithDate,
         slot_id: chosenSlotId ?? sug.draft.slot_id,
         rationale: sug.draft.rationale,
         ai_source: sug.ai_source,
@@ -735,7 +765,7 @@ export default function ComerForaApp() {
 
       const approved = data.guardrail?.approved ?? eventDiscount;
       setEventPublishedBanner(
-        `Evento publicado com ${eventGroupSize} lugares e ${approved}% OFF${
+        `Evento publicado para ${eventDateLabel.trim()} com ${eventGroupSize} lugares e ${approved}% OFF${
           data.guardrail?.applied ? ` (ajustado pelo guardrail de ${eventDiscount}%)` : ""
         }!`
       );
@@ -1003,6 +1033,7 @@ export default function ComerForaApp() {
 
     const isDbCampaign = campaigns.some((c) => c.id === ev.id);
     setActiveCardKey(`cal-${ev.id}`);
+    setReservationDate(ev.dateISO >= todayISO ? ev.dateISO : todayISO);
     setPartySize(Math.min(4, Math.max(1, ev.availableSpots)));
     setActiveReservation(null);
     setLastCheckin(null);
@@ -1054,12 +1085,14 @@ export default function ComerForaApp() {
         : prev
     );
 
+    const formattedSelectedDate = formatIsoToPtBr(reservationDate);
+
     setActiveReservation({
       code: `RES-${Math.floor(100 + Math.random() * 899)}`,
       targetId,
       restaurantId: activeRec.restaurant.id,
       partySize: spotsToBook,
-      dateLabel: activeRec.reason.split(":")[0] || "Reserva Confirmada",
+      dateLabel: formattedSelectedDate || activeRec.reason.split(":")[0] || "Reserva Confirmada",
       createdAt: new Date().toISOString(),
     });
   }
@@ -1070,6 +1103,7 @@ export default function ComerForaApp() {
     restaurant: Restaurant;
   }) {
     setActiveCardKey(`wb-${item.raw.id}`);
+    setReservationDate(todayISO);
     setActiveReservation(null);
     setLastCheckin(null);
     setLastFeedback(null);
@@ -1307,6 +1341,39 @@ export default function ComerForaApp() {
                 </p>
               </div>
 
+              <div className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="client-reservation-date"
+                    className="text-xs font-bold text-zinc-700"
+                  >
+                    Selecione o dia da reserva
+                  </label>
+                  <span className="text-[10px] font-extrabold uppercase text-[#EA1D2C]">
+                    Calendário Ativo
+                  </span>
+                </div>
+                <input
+                  id="client-reservation-date"
+                  type="date"
+                  min={todayISO}
+                  value={reservationDate}
+                  onChange={(e) => setReservationDate(e.target.value)}
+                  className="w-full border border-zinc-200 rounded-xl px-3.5 py-2 text-xs font-extrabold text-zinc-900 bg-white focus:border-[#EA1D2C] outline-none"
+                />
+                <p className="text-[11px] text-zinc-500">
+                  Dia escolhido:{" "}
+                  <strong className="text-zinc-800">
+                    {new Date(`${reservationDate}T12:00:00`).toLocaleDateString("pt-BR", {
+                      weekday: "long",
+                      day: "2-digit",
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </strong>
+                </p>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-zinc-600 mb-1.5">
                   Quantos lugares deseja reservar?
@@ -1335,7 +1402,8 @@ export default function ComerForaApp() {
                 onClick={handleConfirmTableReservation}
                 className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-md transition cursor-pointer"
               >
-                Confirmar Reserva ({partySize} {partySize === 1 ? "lugar" : "lugares"})
+                Confirmar Reserva • {formatIsoToPtBr(reservationDate)} ({partySize}{" "}
+                {partySize === 1 ? "lugar" : "lugares"})
               </button>
             </div>
           ) : !lastCheckin ? (
@@ -1344,7 +1412,8 @@ export default function ComerForaApp() {
                 <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2">
                   <div>
                     <span className="text-[10px] font-extrabold uppercase text-blue-800 block">
-                      Reserva Confirmada • {activeReservation.partySize} lugares
+                      Reserva Confirmada • {activeReservation.partySize} lugares •{" "}
+                      {activeReservation.dateLabel}
                     </span>
                     <span className="text-xs font-bold text-blue-950">
                       Apresente o código ao chegar no salão
@@ -1379,26 +1448,45 @@ export default function ComerForaApp() {
               </div>
 
               {!activeReservation && (
-                <div>
-                  <label className="block text-xs font-bold text-zinc-600 mb-1.5">
-                    Quantidade de pessoas na mesa
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPartySize(Math.max(1, partySize - 1))}
-                      className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="client-walkin-date"
+                      className="block text-xs font-bold text-zinc-600 mb-1.5"
                     >
-                      -
-                    </button>
-                    <span className="font-extrabold text-base w-8 text-center">{partySize}</span>
-                    <button
-                      type="button"
-                      onClick={() => setPartySize(Math.min(30, partySize + 1))}
-                      className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
-                    >
-                      +
-                    </button>
+                      Dia da visita / reserva
+                    </label>
+                    <input
+                      id="client-walkin-date"
+                      type="date"
+                      min={todayISO}
+                      value={reservationDate}
+                      onChange={(e) => setReservationDate(e.target.value)}
+                      className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-extrabold text-zinc-900 bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-600 mb-1.5">
+                      Quantidade de pessoas na mesa
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setPartySize(Math.max(1, partySize - 1))}
+                        className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="font-extrabold text-base w-8 text-center">{partySize}</span>
+                      <button
+                        type="button"
+                        onClick={() => setPartySize(Math.min(30, partySize + 1))}
+                        className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2022,9 +2110,36 @@ export default function ComerForaApp() {
                       </div>
 
                       <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-zinc-200/80">
+                          <div>
+                            <label
+                              htmlFor="partner-idle-date"
+                              className="block text-xs font-bold text-zinc-700 mb-1"
+                            >
+                              2. Dia da Promoção no Calendário:
+                            </label>
+                            <input
+                              id="partner-idle-date"
+                              type="date"
+                              min={todayISO}
+                              value={idlePromoDate}
+                              onChange={(e) => setIdlePromoDate(e.target.value)}
+                              className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-extrabold text-zinc-900 bg-white focus:border-[#EA1D2C] outline-none"
+                            />
+                          </div>
+                          <div className="flex flex-col justify-end">
+                            <p className="text-[11px] text-zinc-500 bg-white px-3 py-2 rounded-xl border border-zinc-200">
+                              Vigência:{" "}
+                              <strong className="text-zinc-800">
+                                {formatIsoToPtBr(idlePromoDate)}
+                              </strong>
+                            </p>
+                          </div>
+                        </div>
+
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label className="text-xs font-bold text-zinc-700">
-                            2. Desconto Desejado para testar o Guardrail:
+                            3. Desconto Desejado para testar o Guardrail:
                           </label>
                           <div className="flex items-center gap-1.5">
                             {[15, 25, 40].map((preset) => (
@@ -2298,7 +2413,7 @@ export default function ComerForaApp() {
                           Datas Comemorativas, Decoração & Confraternizações
                         </h3>
                         <p className="text-xs text-zinc-500 mt-1">
-                          Vincule o evento a uma janela ociosa, defina vagas reais (2 a 80 lugares) e revise o texto antes de publicar.
+                          Selecione o dia no calendário, vincule a uma janela ociosa, defina vagas reais (2 a 80 lugares) e publique no App do Cliente.
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1">
@@ -2333,7 +2448,9 @@ export default function ComerForaApp() {
                               onClick={() => {
                                 eventCustomizedRef.current = false;
                                 setEventSeasonId(sId);
-                                setEventDateLabel(`${s.monthLabel} • Reserva Especial`);
+                                setEventDateLabel(
+                                  `${formatIsoToPtBr(eventDateISO)} • ${s.label}`
+                                );
                               }}
                               className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
                                 selected
@@ -2374,6 +2491,31 @@ export default function ComerForaApp() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       <div>
+                        <label
+                          htmlFor="partner-event-date"
+                          className="block text-xs font-bold text-zinc-600 mb-1"
+                        >
+                          Dia no Calendário
+                        </label>
+                        <input
+                          id="partner-event-date"
+                          type="date"
+                          min={todayISO}
+                          value={eventDateISO}
+                          onChange={(e) => {
+                            const nextIso = e.target.value;
+                            setEventDateISO(nextIso);
+                            if (nextIso) {
+                              const [y, m, d] = nextIso.split("-");
+                              setEventDateLabel(
+                                `${d}/${m}/${y} • ${SEASONS[eventSeasonId].label}`
+                              );
+                            }
+                          }}
+                          className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-extrabold text-zinc-900 bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                        />
+                      </div>
+                      <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
                           Janela Ociosa Vinculada
                         </label>
@@ -2388,17 +2530,6 @@ export default function ComerForaApp() {
                             </option>
                           ))}
                         </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Data & Horário
-                        </label>
-                        <input
-                          type="text"
-                          value={eventDateLabel}
-                          onChange={(e) => setEventDateLabel(e.target.value)}
-                          className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
-                        />
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
@@ -2429,6 +2560,18 @@ export default function ComerForaApp() {
                           className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
                         />
                       </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-600 mb-1">
+                        Rótulo de Exibição da Data & Horário
+                      </label>
+                      <input
+                        type="text"
+                        value={eventDateLabel}
+                        onChange={(e) => setEventDateLabel(e.target.value)}
+                        className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
+                      />
                     </div>
 
                     <div className="space-y-3">
@@ -2836,7 +2979,7 @@ export default function ComerForaApp() {
                           Modo Tempo Real: Onde você está agora?
                         </h2>
                         <p className="text-xs text-zinc-500 mt-1">
-                          Exibe apenas os {activeRestaurants.length} restaurantes com Comer Fora ativo. Se seu GPS estiver fora de SP (&gt;50 km), usamos o polo Av. Paulista automaticamente.
+                          Exibe apenas os {activeRestaurants.length} restaurantes com Comer Fora ativo. Se seu GPS estiver fora de SP (mais de 50 km), usamos o polo Av. Paulista automaticamente.
                         </p>
                       </div>
                       <button
@@ -3147,6 +3290,7 @@ export default function ComerForaApp() {
                                     onClick={() => {
                                       setActiveRec(rec);
                                       setActiveCardKey(cardKey);
+                                      setReservationDate(todayISO);
                                       setActiveReservation(null);
                                       setLastCheckin(null);
                                       setLastFeedback(null);
@@ -3340,7 +3484,7 @@ export default function ComerForaApp() {
                           Nenhum convite de reativação ativo no momento
                         </p>
                         <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                          Vá em <strong>Portal do Parceiro &rarr; Reativação &amp; Leads (Win-back)</strong>, simule um disparo para clientes inativos e ele aparecerá aqui automaticamente.
+                          Vá em <strong>Portal do Parceiro → Reativação & Leads (Win-back)</strong>, simule um disparo para clientes inativos e ele aparecerá aqui automaticamente.
                         </p>
                         <button
                           type="button"
@@ -3417,20 +3561,20 @@ export default function ComerForaApp() {
                       Jornada Completa do Cliente
                     </span>
                     <h3 className="text-base font-extrabold text-zinc-900">
-                      Descoberta &rarr; Reserva &rarr; Chegada &rarr; Retorno
+                      Descoberta → Reserva → Chegada → Retorno
                     </h3>
                     <ol className="text-xs text-zinc-600 space-y-2.5 list-decimal list-inside leading-relaxed">
                       <li>
                         <strong>Modo Tempo Real (Perto de Mim):</strong> Apenas lojas com Comer Fora ativo aparecem, ranqueadas por afinidade IA, distância e fila ao vivo.
                       </li>
                       <li>
-                        <strong>Calendário &amp; Datas Especiais:</strong> Reserve lugares em datas futuras (datas vencidas ficam bloqueadas) e acompanhe a baixa de vagas em tempo real.
+                        <strong>Calendário & Datas Especiais:</strong> Reserve lugares em datas futuras (datas vencidas ficam bloqueadas) e acompanhe a baixa de vagas em tempo real.
                       </li>
                       <li>
                         <strong>Check-in Auditado no Servidor:</strong> O backend valida o teto de margem e a política anticanibalização antes de emitir o passe.
                       </li>
                       <li>
-                        <strong>Pós-Consumo &amp; Giftback:</strong> Avaliação única libera Giftback em R$ dentro da margem segura.
+                        <strong>Pós-Consumo & Giftback:</strong> Avaliação única libera Giftback em R$ dentro da margem segura.
                       </li>
                     </ol>
                   </section>
