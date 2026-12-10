@@ -1,0 +1,1307 @@
+==> lib/seasonalEngine.ts <==
+export type SeasonId =
+  | "default"
+  | "dezembro"
+  | "criancas"
+  | "pascoa"
+  | "maes"
+  | "namorados"
+  | "junina"
+  | "pais"
+  | "carnaval"
+  | "halloween";
+
+export type SeasonConfig = {
+  id: SeasonId;
+  label: string;
+  monthLabel: string;
+  badge: string;
+  heroGradient: string;
+  accentHex: string;
+  defaultDecorTip: string;
+};
+
+export const SEASONS: Record<SeasonId, SeasonConfig> = {
+  default: {
+    id: "default",
+    label: "Dia a dia",
+    monthLabel: "Todas as Datas",
+    badge: "Experiência Padrão",
+    heroGradient: "from-[#EA1D2C] via-[#C81422] to-[#8F0D17]",
+    accentHex: "#EA1D2C",
+    defaultDecorTip: "Iluminação acolhedora e cardápio executivo do dia.",
+  },
+  dezembro: {
+    id: "dezembro",
+    label: "Natal & Confraternizações",
+    monthLabel: "Natal (Dez)",
+    badge: "Especial Fim de Ano",
+    heroGradient: "from-[#0F2942] via-[#1E3A5F] to-[#991B1B]",
+    accentHex: "#DC2626",
+    defaultDecorTip: "Mesa posta natalina, luzes quentes e menu fechado para confraternizações.",
+  },
+  criancas: {
+    id: "criancas",
+    label: "Dia das Crianças",
+    monthLabel: "Dia das Crianças",
+    badge: "Especial Dia das Crianças",
+    heroGradient: "from-[#0284C7] via-[#7C3AED] to-[#F59E0B]",
+    accentHex: "#0284C7",
+    defaultDecorTip: "Espaço kids, balões coloridos na mesa, jogo americano para colorir e sobremesa infantil cortesia.",
+  },
+  pascoa: {
+    id: "pascoa",
+    label: "Páscoa em Família",
+    monthLabel: "Páscoa",
+    badge: "Especial de Páscoa",
+    heroGradient: "from-[#581C87] via-[#7E22CE] to-[#B45309]",
+    accentHex: "#7E22CE",
+    defaultDecorTip: "Almoço de domingo em família com trufas artesanais de boas-vindas e menu de pescados.",
+  },
+  maes: {
+    id: "maes",
+    label: "Dia das Mães em Família",
+    monthLabel: "Dia das Mães",
+    badge: "Especial Dia das Mães",
+    heroGradient: "from-[#881337] via-[#BE123C] to-[#E11D48]",
+    accentHex: "#E11D48",
+    defaultDecorTip: "Rosas vermelhas na recepção, foto impressa da família e sobremesa cortesia para as mães.",
+  },
+  namorados: {
+    id: "namorados",
+    label: "Dia dos Namorados",
+    monthLabel: "Dia dos Namorados",
+    badge: "Noite Romântica",
+    heroGradient: "from-[#4C0519] via-[#9F1239] to-[#BE123C]",
+    accentHex: "#FB7185",
+    defaultDecorTip: "Luz de velas, mesa reservada para dois e taça de espumante de boas-vindas.",
+  },
+  junina: {
+    id: "junina",
+    label: "Festa Junina & Arraiá",
+    monthLabel: "Festa Junina",
+    badge: "Especial Arraiá",
+    heroGradient: "from-[#B45309] via-[#D97706] to-[#15803D]",
+    accentHex: "#D97706",
+    defaultDecorTip: "Bandeirinhas coloridas no salão, quentão sem álcool e sobremesas típicas de milho e paçoca.",
+  },
+  pais: {
+    id: "pais",
+    label: "Dia dos Pais",
+    monthLabel: "Dia dos Pais",
+    badge: "Especial Dia dos Pais",
+    heroGradient: "from-[#18181B] via-[#27272A] to-[#92400E]",
+    accentHex: "#D97706",
+    defaultDecorTip: "Menu especial na brasa, chope artesanal de boas-vindas e mesa ampla para toda a família.",
+  },
+  carnaval: {
+    id: "carnaval",
+    label: "Carnaval & Esquenta",
+    monthLabel: "Carnaval",
+    badge: "Especial Carnaval",
+    heroGradient: "from-[#6D28D9] via-[#DB2777] to-[#EA580C]",
+    accentHex: "#F59E0B",
+    defaultDecorTip: "Drinks tropicais refrescantes, combo pós-bloco e atendimento expresso no salão.",
+  },
+  halloween: {
+    id: "halloween",
+    label: "Halloween Temático",
+    monthLabel: "Halloween",
+    badge: "Noite de Halloween",
+    heroGradient: "from-[#18181B] via-[#3B0764] to-[#C2410C]",
+    accentHex: "#EA580C",
+    defaultDecorTip: "Iluminação cênica roxa e laranja, drinks com gelo seco e sobremesas temáticas.",
+  },
+};
+
+export const SEASON_LIST: SeasonId[] = [
+  "dezembro",
+  "criancas",
+  "pascoa",
+  "maes",
+  "namorados",
+  "junina",
+  "pais",
+  "carnaval",
+  "halloween",
+];
+
+export type CalendarEventItem = {
+  id: string;
+  dateLabel: string;
+  seasonId: SeasonId;
+  title: string;
+  restaurantId: string;
+  restaurantName: string;
+  description: string;
+  decorHighlight: string;
+  availableSpots: number;
+  discountPercent: number;
+  isPartnerPublished?: boolean;
+};
+
+export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
+  {
+    id: "ev-natal-forno",
+    dateLabel: "18 Dez • Quinta (20h00)",
+    seasonId: "dezembro",
+    title: "Confraternização de Fim de Ano & Amigo Secreto",
+    restaurantId: "rest-forno-brasa",
+    restaurantName: "Forno & Brasa",
+    description:
+      "Menu completo na brasa com entradas compartilhadas, cortes nobres e sobremesa natalina para equipes e amigos.",
+    decorHighlight: "Árvore iluminada na entrada, trilho de mesa natalino e brindes personalizados.",
+    availableSpots: 24,
+    discountPercent: 20,
+  },
+  {
+    id: "ev-criancas-burger",
+    dateLabel: "12 Out • Dia das Crianças (12h00–17h00)",
+    seasonId: "criancas",
+    title: "Festival Kids: Mini Smash + Milkshake & Oficina de Colorir",
+    restaurantId: "rest-burger-fogo",
+    restaurantName: "Burger do Fogo",
+    description:
+      "Combo infantil com mini burger artesanal, batata sorrisinho, milkshake e kit de desenho na mesa.",
+    decorHighlight: "Balões coloridos nas cadeiras, balcão de algodão-doce e monitoria recreativa.",
+    availableSpots: 30,
+    discountPercent: 25,
+  },
+  {
+    id: "ev-criancas-cantina",
+    dateLabel: "12 Out • Dia das Crianças (12h30–16h00)",
+    seasonId: "criancas",
+    title: "Pequeno Chef Italiano: Monte sua Própria Pizza",
+    restaurantId: "rest-cantina-lia",
+    restaurantName: "Cantina da Lia",
+    description:
+      "As crianças escolhem os ingredientes da mini pizza com avental personalizado enquanto os pais aproveitam o almoço.",
+    decorHighlight: "Mesa temática lúdica, chapéu de chef infantil e gelato cortesia.",
+    availableSpots: 18,
+    discountPercent: 20,
+  },
+  {
+    id: "ev-pascoa-cantina",
+    dateLabel: "Domingo de Páscoa • Almoço (12h00–16h00)",
+    seasonId: "pascoa",
+    title: "Almoço de Páscoa: Ravioli de Bacalhau & Cascata de Chocolate",
+    restaurantId: "rest-cantina-lia",
+    restaurantName: "Cantina da Lia",
+    description:
+      "Menu especial de Páscoa para reunir a família com massas artesanais, pescados frescos e ovo recheado de sobremesa.",
+    decorHighlight: "Arranjos rústicos de Páscoa e mini ovos artesanais de cortesia na saída.",
+    availableSpots: 20,
+    discountPercent: 18,
+  },
+  {
+    id: "ev-maes-bistro",
+    dateLabel: "2º Domingo de Maio • Almoço Especial",
+    seasonId: "maes",
+    title: "Almoço de Dia das Mães com Menu Autoral & Rosas",
+    restaurantId: "rest-bistro-sol",
+    restaurantName: "Bistrô do Sol",
+    description:
+      "Pratos brasileiros contemporâneos servidos com entrada compartilhada e sobremesa especial para todas as mães.",
+    decorHighlight: "Botão de rosa vermelha em cada lugar e retrato instantâneo da família.",
+    availableSpots: 22,
+    discountPercent: 20,
+  },
+  {
+    id: "ev-namorados-sushi",
+    dateLabel: "12 Jun • Jantar Romântico (20h00–23h30)",
+    seasonId: "namorados",
+    title: "Omakase a Dois à Luz de Velas",
+    restaurantId: "rest-sushi-kai",
+    restaurantName: "Sushi Kai",
+    description:
+      "Sequência degustação de 14 tempos para casais com combinados especiais do sushiman e sobremesa de matcha.",
+    decorHighlight: "Iluminação intimista, pétalas na mesa e welcome drink sem álcool.",
+    availableSpots: 12,
+    discountPercent: 18,
+  },
+  {
+    id: "ev-junina-bistro",
+    dateLabel: "24 Jun • Arraiá Gastronômico (18h30–23h00)",
+    seasonId: "junina",
+    title: "Arraiá do Bistrô: Baião Cremoso, Milho na Brasa & Curau",
+    restaurantId: "rest-bistro-sol",
+    restaurantName: "Bistrô do Sol",
+    description:
+      "Releitura gourmet dos clássicos de São João com música acústica e festival de doces juninos.",
+    decorHighlight: "Salão decorado com bandeirinhas coloridas, chapéus de palha e correio elegante.",
+    availableSpots: 28,
+    discountPercent: 22,
+  },
+  {
+    id: "ev-pais-forno",
+    dateLabel: "2º Domingo de Agosto • Almoço (12h00–16h30)",
+    seasonId: "pais",
+    title: "Festival Parrilla de Dia dos Pais + Chope Cortesia",
+    restaurantId: "rest-forno-brasa",
+    restaurantName: "Forno & Brasa",
+    description:
+      "Tábua especial de ancho, chorizo e costela defumada por 8 horas com acompanhamentos à vontade.",
+    decorHighlight: "Kit tempero seco artesanal de presente para os pais.",
+    availableSpots: 25,
+    discountPercent: 20,
+  },
+  {
+    id: "ev-carnaval-burger",
+    dateLabel: "Sábado de Carnaval • 13h00–22h00",
+    seasonId: "carnaval",
+    title: "Recarga Pós-Bloco: Double Smash + Soda Italiana",
+    restaurantId: "rest-burger-fogo",
+    restaurantName: "Burger do Fogo",
+    description:
+      "Atendimento expresso no salão com ar-condicionado, água gelada grátis e combo energético pós-folia.",
+    decorHighlight: "Playlist de marchinhas e axé com decoração tropical vibrante.",
+    availableSpots: 35,
+    discountPercent: 25,
+  },
+  {
+    id: "ev-halloween-sushi",
+    dateLabel: "31 Out • Noite de Halloween (19h30–00h00)",
+    seasonId: "halloween",
+    title: "Noite Sombria: Uramaki Black & Drinks com Gelo Seco",
+    restaurantId: "rest-sushi-kai",
+    restaurantName: "Sushi Kai",
+    description:
+      "Rolls especiais com arroz negro, salmão maçaricado e coquetéis autorais fumegantes.",
+    decorHighlight: "Teias cênicas, lanternas de abóbora e iluminação roxa e laranja.",
+    availableSpots: 16,
+    discountPercent: 20,
+  },
+];
+
+export type WinbackCohort = {
+  id: string;
+  name: string;
+  type: string;
+  audienceSize: number;
+  recommendedChannel: string;
+  defaultHook: string;
+};
+
+export const WINBACK_COHORTS: WinbackCohort[] = [
+  {
+    id: "wb-inativos-45d",
+    name: "Clientes do Delivery sem pedir há +45 dias",
+    type: "Reativação Presencial",
+    audienceSize: 340,
+    recommendedChannel: "Push iFood + WhatsApp Opt-in",
+    defaultHook:
+      "Sentimos sua falta! Venha conhecer nosso salão esta semana com benefício exclusivo na mesa.",
+  },
+  {
+    id: "wb-vizinhos-1km",
+    name: "Leads corporativos e moradores a até 1,5 km",
+    type: "Descoberta Local",
+    audienceSize: 520,
+    recommendedChannel: "Geofencing Comer Fora",
+    defaultHook:
+      "Você está pertinho da nossa loja! Garanta seu passe no salão sem fila e ganhe Giftback.",
+  },
+  {
+    id: "wb-vip-salao",
+    name: "Clientes que avaliaram 5★ nos últimos 90 dias",
+    type: "Fidelidade VIP",
+    audienceSize: 115,
+    recommendedChannel: "Convite VIP Clube Comer Fora",
+    defaultHook:
+      "Como cliente VIP 5 estrelas, liberamos uma condição especial para você trazer acompanhantes.",
+  },
+];
+
+export function generatePartnerPlaybook({
+  restaurantName,
+  cuisine,
+  seasonId,
+  groupSize,
+}: {
+  restaurantName: string;
+  cuisine: string;
+  seasonId: SeasonId;
+  groupSize: number;
+}) {
+  const season = SEASONS[seasonId] || SEASONS.dezembro;
+  return {
+    title: `${season.label} no ${restaurantName} (${groupSize} lugares)`,
+    description: `Experiência temática de ${cuisine} preparada para ${groupSize} pessoas com menu fechado, reserva prioritária no salão e ambientação especial.`,
+    decorChecklist: [
+      season.defaultDecorTip,
+      `Placa de boas-vindas personalizada para grupos de até ${groupSize} pessoas.`,
+      "QR Code exclusivo na mesa para check-in rápido e crédito de Giftback ao final.",
+    ],
+    inviteMessage: `Celebre ${season.label} no ${restaurantName}! Reservamos uma experiência exclusiva de ${cuisine} para seu grupo de ${groupSize} pessoas com benefício especial no salão pelo iFood Comer Fora.`,
+  };
+}
+
+export function parseCampaignMeta(campaign: { title: string }): {
+  kind: "idle" | "event" | "winback";
+  seasonId: SeasonId;
+  cleanTitle: string;
+} {
+  const eventMatch = campaign.title.match(/^\[EVENTO:([a-z]+)\]\s*(.*)$/i);
+  if (eventMatch) {
+    const rawSeason = eventMatch[1].toLowerCase() as SeasonId;
+    const seasonId = SEASONS[rawSeason] ? rawSeason : "dezembro";
+    return {
+      kind: "event",
+      seasonId,
+      cleanTitle: eventMatch[2] || campaign.title,
+    };
+  }
+
+  const winbackMatch = campaign.title.match(/^\[WINBACK\]\s*(.*)$/i);
+  if (winbackMatch) {
+    return {
+      kind: "winback",
+      seasonId: "default",
+      cleanTitle: winbackMatch[1] || campaign.title,
+    };
+  }
+
+  return {
+    kind: "idle",
+    seasonId: "default",
+    cleanTitle: campaign.title,
+  };
+}
+
+==> lib/guardrails.ts <==
+// Regras de negócio determinísticas. A IA sugere; este arquivo decide.
+
+export type Rules = {
+  cmv_percent: number;         // custo da mercadoria, % do preço cheio
+  min_margin_percent: number;  // margem mínima, em pontos % do preço cheio
+  salon_discount_cap: number;  // teto de desconto definido pelo dono
+};
+
+// Política anticanibalização: que fração do desconto o cliente recebe
+// conforme os pedidos de delivery que fez NESTE restaurante nos últimos 30 dias.
+// >>> Para mudar a política ao vivo, edite só esta lista. <<<
+export const CANNIBALIZATION_TIERS = [
+  { maxOrders: 0, share: 1.0 },          // sem delivery recente: demanda nova, desconto total
+  { maxOrders: 2, share: 0.5 },          // delivery ocasional: metade do desconto
+  { maxOrders: Infinity, share: 0.25 },  // delivery frequente: desconto mínimo
+];
+
+// Desconto máximo que preserva a margem mínima:
+// (1 - d) - cmv >= margem_minima  =>  d <= 100 - cmv - margem_minima
+export function marginCeiling(r: Rules): number {
+  return Math.max(0, 100 - r.cmv_percent - r.min_margin_percent);
+}
+
+export type DiscountDecision = {
+  requested: number;   // o que a IA (ou o parceiro) pediu
+  approved: number;    // o que o código aprovou
+  applied: boolean;    // true = a trava reduziu o valor
+  reasons: string[];
+};
+
+export function approveDiscount(requested: number, r: Rules): DiscountDecision {
+  const req = Number.isFinite(requested) ? Math.max(0, requested) : 0;
+  const reasons: string[] = [];
+  let approved = req;
+
+  const byMargin = marginCeiling(r);
+  if (approved > byMargin) {
+    approved = byMargin;
+    reasons.push(`Reduzido para ${byMargin}% para preservar a margem mínima`);
+  }
+  if (approved > r.salon_discount_cap) {
+    approved = r.salon_discount_cap;
+    reasons.push(`Reduzido para ${r.salon_discount_cap}% pelo teto definido pelo restaurante`);
+  }
+
+  approved = Math.round(approved * 10) / 10;
+  return { requested: req, approved, applied: approved < req, reasons };
+}
+
+export function cannibalizationShare(orders30d: number): number {
+  const tier = CANNIBALIZATION_TIERS.find((t) => orders30d <= t.maxOrders);
+  return tier ? tier.share : 0;
+}
+
+// Cliente sem delivery recente no restaurante = demanda incremental (a métrica do case).
+export function isIncremental(orders30d: number): boolean {
+  return orders30d === 0;
+}
+
+// Desconto que ESTE cliente recebe, dado o desconto aprovado da campanha.
+export function discountForCustomer(campaignDiscount: number, orders30d: number): number {
+  return Math.round(campaignDiscount * cannibalizationShare(orders30d) * 10) / 10;
+}
+
+// Giftback pós-consumo, em centavos. Nunca passa do que a margem suporta.
+// avgTicket está em reais: reais * pct = centavos (pct/100 * 100).
+export function giftbackCents(rating: number, avgTicket: number, r: Rules): number {
+  const pct = rating >= 4 ? 10 : rating <= 2 ? 15 : 0; // alta: fidelizar; baixa: recuperar
+  return Math.round(avgTicket * Math.min(pct, marginCeiling(r)));
+}
+
+==> lib/gemini.ts <==
+// Chamada ao Gemini via REST, com JSON estruturado e cache no Supabase.
+// Se algo falhar, lança erro: quem chama decide o fallback.
+import { createHash } from "crypto";
+import { db } from "./supabase";
+
+type AskArgs = {
+  system: string;
+  prompt: string;
+  schema: object;      // responseSchema (tipos em MAIÚSCULAS: OBJECT, STRING, NUMBER, INTEGER)
+  cacheScope: string;  // agrupa o cache por funcionalidade
+};
+
+export type AskResult<T> = { data: T; source: "ai" | "cache" };
+
+const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+
+async function call(body: object, model: string, key: string) {
+  return fetch(`${BASE}/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20000),
+  });
+}
+
+export async function askGemini<T>(args: AskArgs): Promise<AskResult<T>> {
+  const model = process.env.GEMINI_MODEL;
+  const key = process.env.GEMINI_API_KEY;
+  if (!model || !key) throw new Error("GEMINI_MODEL ou GEMINI_API_KEY não configurados");
+
+  // Mesma pergunta = mesma resposta guardada: poupa a cota diária.
+  const cacheKey = createHash("sha256")
+    .update(JSON.stringify([model, args.cacheScope, args.system, args.prompt]))
+    .digest("hex");
+  const supa = db();
+  const hit = await supa.from("ai_cache").select("response").eq("cache_key", cacheKey).maybeSingle();
+  if (hit.data) return { data: hit.data.response as T, source: "cache" };
+
+  const generationConfig: Record<string, unknown> = {
+    responseMimeType: "application/json",
+    responseSchema: args.schema,
+    thinkingConfig: { thinkingLevel: "low" }, // respostas mais rápidas na demo
+  };
+  const body = {
+    systemInstruction: { parts: [{ text: args.system }] },
+    contents: [{ role: "user", parts: [{ text: args.prompt }] }],
+    generationConfig,
+  };
+
+  let res = await call(body, model, key);
+  if (res.status === 400) {
+    // alguns modelos não aceitam thinkingLevel: tenta de novo sem ele
+    delete generationConfig.thinkingConfig;
+    res = await call(body, model, key);
+  }
+  if (!res.ok) {
+    throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  }
+
+  const json: any = await res.json();
+  const parts: { text?: string; thought?: boolean }[] = json?.candidates?.[0]?.content?.parts ?? [];
+  const text = parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
+  if (!text) throw new Error("Gemini devolveu resposta vazia");
+
+  const data = JSON.parse(text) as T;
+  await supa.from("ai_cache").upsert({ cache_key: cacheKey, response: data });
+  return { data, source: "ai" };
+}
+
+==> lib/restaurantMeta.ts <==
+export type RestaurantLocation = {
+  address: string;
+  neighborhood: string;
+  reference: string;
+  lat: number;
+  lng: number;
+  mapsQueryUrl: string;
+  directionsUrl: string;
+  embedMapUrl: string;
+};
+
+export type RealtimeHub = {
+  id: string;
+  name: string;
+  category: "Evento Gastronômico" | "Shopping" | "Polo Corporativo & Cultural";
+  neighborhood: string;
+  lat: number;
+  lng: number;
+  contextHint: string;
+};
+
+export const REALTIME_HUBS: RealtimeHub[] = [
+  {
+    id: "hub-ibirapuera",
+    name: "Festival Gastronômico • Parque Ibirapuera",
+    category: "Evento Gastronômico",
+    neighborhood: "Vila Mariana / Moema",
+    lat: -23.5874,
+    lng: -46.6576,
+    contextHint: "Saindo de festival gastronômico ao ar livre buscando almoço ou jantar próximo",
+  },
+  {
+    id: "hub-eldorado",
+    name: "Shopping Eldorado & Estação Hebraica",
+    category: "Shopping",
+    neighborhood: "Pinheiros",
+    lat: -23.5724,
+    lng: -46.6958,
+    contextHint: "Estou no Shopping Eldorado e quero opções boas de restaurante aqui perto",
+  },
+  {
+    id: "hub-paulista",
+    name: "Feira Cultural & Gastronômica • Av. Paulista",
+    category: "Polo Corporativo & Cultural",
+    neighborhood: "Bela Vista / Jardins",
+    lat: -23.5614,
+    lng: -46.6559,
+    contextHint: "Passeando na Av. Paulista e procurando um lugar sem fila para comer agora",
+  },
+  {
+    id: "hub-analia",
+    name: "Shopping Anália Franco",
+    category: "Shopping",
+    neighborhood: "Tatuapé",
+    lat: -23.5615,
+    lng: -46.5608,
+    contextHint: "Estou no Shopping Anália Franco querendo jantar bem na região do Tatuapé",
+  },
+  {
+    id: "hub-liberdade",
+    name: "Feirinha Gastronômica da Liberdade",
+    category: "Evento Gastronômico",
+    neighborhood: "Liberdade",
+    lat: -23.5553,
+    lng: -46.6356,
+    contextHint: "Visitando a feira da Liberdade e buscando restaurante com benefício no salão",
+  },
+];
+
+function buildUrls(address: string, lat: number, lng: number) {
+  const encoded = encodeURIComponent(address);
+  const delta = 0.0045;
+  const bbox = `${lng - delta}%2C${lat - delta}%2C${lng + delta}%2C${lat + delta}`;
+  return {
+    mapsQueryUrl: `https://www.google.com/maps/search/?api=1&query=${encoded}`,
+    directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${encoded}`,
+    embedMapUrl: `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat}%2C${lng}`,
+  };
+}
+
+export const RESTAURANT_LOCATIONS: Record<string, RestaurantLocation> = {
+  "rest-bistro": {
+    address: "Rua Pedroso Alvarenga, 706 - Itaim Bibi, São Paulo - SP",
+    neighborhood: "Itaim Bibi",
+    reference: "Corredor gastronômico Pedroso Alvarenga • Próximo à Av. Faria Lima",
+    lat: -23.5844,
+    lng: -46.6789,
+    ...buildUrls("Rua Pedroso Alvarenga, 706 - Itaim Bibi, São Paulo - SP", -23.5844, -46.6789),
+  },
+  "rest-burger": {
+    address: "Rua dos Pinheiros, 320 - Pinheiros, São Paulo - SP",
+    neighborhood: "Pinheiros",
+    reference: "A 3 min a pé do Metrô Fradique Coutinho",
+    lat: -23.5653,
+    lng: -46.6834,
+    ...buildUrls("Rua dos Pinheiros, 320 - Pinheiros, São Paulo - SP", -23.5653, -46.6834),
+  },
+  "rest-cantina": {
+    address: "Rua Avanhandava, 40 - Bela Vista, São Paulo - SP",
+    neighborhood: "Bela Vista / Consolação",
+    reference: "Boulevard gastronômico iluminado • Travessa da Rua Augusta",
+    lat: -23.5504,
+    lng: -46.6472,
+    ...buildUrls("Rua Avanhandava, 40 - Bela Vista, São Paulo - SP", -23.5504, -46.6472),
+  },
+  "rest-forno": {
+    address: "Rua Ferreira de Araújo, 732 - Pinheiros, São Paulo - SP",
+    neighborhood: "Pinheiros / Alto de Pinheiros",
+    reference: "Rua arborizada gastronômica • Próximo ao Shopping Eldorado",
+    lat: -23.5648,
+    lng: -46.6975,
+    ...buildUrls("Rua Ferreira de Araújo, 732 - Pinheiros, São Paulo - SP", -23.5648, -46.6975),
+  },
+  "rest-sushi": {
+    address: "Rua Galvão Bueno, 425 - Liberdade, São Paulo - SP",
+    neighborhood: "Liberdade",
+    reference: "A 250m da Estação Japão-Liberdade do Metrô",
+    lat: -23.5579,
+    lng: -46.6348,
+    ...buildUrls("Rua Galvão Bueno, 425 - Liberdade, São Paulo - SP", -23.5579, -46.6348),
+  },
+  "rest-vila": {
+    address: "Rua Fidalga, 314 - Vila Madalena, São Paulo - SP",
+    neighborhood: "Vila Madalena",
+    reference: "Coração boêmio e gastronômico da Vila Madalena",
+    lat: -23.5567,
+    lng: -46.6901,
+    ...buildUrls("Rua Fidalga, 314 - Vila Madalena, São Paulo - SP", -23.5567, -46.6901),
+  },
+  "rest-jardins": {
+    address: "Alameda Lorena, 1821 - Jardins, São Paulo - SP",
+    neighborhood: "Jardins",
+    reference: "Esquina com Rua Augusta • Próximo à Av. Paulista",
+    lat: -23.5632,
+    lng: -46.6695,
+    ...buildUrls("Alameda Lorena, 1821 - Jardins, São Paulo - SP", -23.5632, -46.6695),
+  },
+  "rest-mariana": {
+    address: "Rua Áurea, 307 - Vila Mariana, São Paulo - SP",
+    neighborhood: "Vila Mariana",
+    reference: "A 6 min do Parque Ibirapuera e Metrô Ana Rosa",
+    lat: -23.5858,
+    lng: -46.6419,
+    ...buildUrls("Rua Áurea, 307 - Vila Mariana, São Paulo - SP", -23.5858, -46.6419),
+  },
+  "rest-tatuape": {
+    address: "Rua Itapura, 1120 - Tatuapé, São Paulo - SP",
+    neighborhood: "Tatuapé",
+    reference: "Polo gastronômico da Zona Leste • Próximo ao Shopping Anália Franco",
+    lat: -23.5458,
+    lng: -46.5736,
+    ...buildUrls("Rua Itapura, 1120 - Tatuapé, São Paulo - SP", -23.5458, -46.5736),
+  },
+  "rest-verde": {
+    address: "Av. Brigadeiro Faria Lima, 2705 - Jardim Paulistano, São Paulo - SP",
+    neighborhood: "Faria Lima / Itaim",
+    reference: "Eixo financeiro Faria Lima • Em frente ao Shopping Iguatemi",
+    lat: -23.5754,
+    lng: -46.6892,
+    ...buildUrls("Av. Brigadeiro Faria Lima, 2705 - Jardim Paulistano, São Paulo - SP", -23.5754, -46.6892),
+  },
+};
+
+export function getRestaurantLocation(id: string, name: string): RestaurantLocation {
+  if (RESTAURANT_LOCATIONS[id]) return RESTAURANT_LOCATIONS[id];
+  const fallbackAddr = `${name}, São Paulo - SP`;
+  return {
+    address: fallbackAddr,
+    neighborhood: "São Paulo",
+    reference: "Unidade integrada ao iFood Comer Fora",
+    lat: -23.5614,
+    lng: -46.6559,
+    ...buildUrls(fallbackAddr, -23.5614, -46.6559),
+  };
+}
+
+export function calculateDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Number((R * c).toFixed(1));
+}
+
+export function formatTravelEstimate(distanceKm: number): string {
+  if (distanceKm <= 1.2) {
+    const meters = Math.max(120, Math.round(distanceKm * 1000));
+    const walkMin = Math.max(2, Math.round(distanceKm * 13));
+    return `${meters} m • ~${walkMin} min a pé`;
+  }
+  const driveMin = Math.max(4, Math.round(distanceKm * 3.2));
+  return `${distanceKm.toFixed(1)} km • ~${driveMin} min de carro`;
+}
+
+export function getSalonQueueStatus(params: {
+  restaurantId: string;
+  hasActiveCampaign: boolean;
+  maxIdlePercent: number;
+  liveCheckinsCount: number;
+}) {
+  if (params.maxIdlePercent >= 50 || params.hasActiveCampaign) {
+    return {
+      isFree: true,
+      label: "Salão livre • Sem fila agora",
+      sublabel: `${Math.max(45, params.maxIdlePercent)}% de mesas disponíveis neste horário`,
+    };
+  }
+  if (params.liveCheckinsCount >= 4) {
+    return {
+      isFree: false,
+      label: "Movimento moderado • ~10 min",
+      sublabel: "Check-in antecipado garante prioridade na mesa",
+    };
+  }
+  return {
+    isFree: true,
+    label: "Mesas disponíveis • Entrada imediata",
+    sublabel: "Validação instantânea pelo app Comer Fora",
+  };
+}
+
+==> lib/supabase.ts <==
+// Cliente do banco. Usar SOMENTE em código de servidor (rotas /api).
+// A chave secreta nunca pode ir para o navegador.
+import { createClient } from "@supabase/supabase-js";
+
+export function db() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) {
+    throw new Error("Variáveis SUPABASE_URL e SUPABASE_SECRET_KEY não configuradas");
+  }
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+==> app/api/salon/feedback/route.ts <==
+import { db } from "@/lib/supabase";
+import { askGemini } from "@/lib/gemini";
+import { giftbackCents } from "@/lib/guardrails";
+
+type FeedbackAnalysis = {
+  sentiment: "positivo" | "neutro" | "negativo";
+  action: string;
+};
+
+const SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    sentiment: { type: "STRING", enum: ["positivo", "neutro", "negativo"] },
+    action: { type: "STRING" },
+  },
+  required: ["sentiment", "action"],
+};
+
+const SYSTEM =
+  "Você analisa avaliações pós-consumo do iFood Comer Fora. " +
+  "Classifique o sentimento (positivo, neutro ou negativo) e defina uma ação automática de CRM/operação em até 90 caracteres " +
+  "(ex.: 'Ativar gatilho de recompra em 15 dias' para nota alta, ou 'Alertar gerente e liberar voucher de retorno' para nota baixa). " +
+  "Responda apenas no JSON pedido.";
+
+export async function POST(req: Request) {
+  const b = await req.json().catch(() => null);
+  const checkinId = b?.checkin_id;
+  const rating = Math.min(5, Math.max(1, Number(b?.rating ?? 5)));
+  const comment = String(b?.comment ?? "").trim();
+
+  if (!checkinId) return Response.json({ error: "checkin_id obrigatório" }, { status: 400 });
+
+  const supa = db();
+  const { data: checkin } = await supa.from("checkins").select("*").eq("id", checkinId).single();
+  if (!checkin) return Response.json({ error: "check-in não encontrado" }, { status: 404 });
+
+  const { data: restaurant } = await supa.from("restaurants").select("*").eq("id", checkin.restaurant_id).single();
+  if (!restaurant) return Response.json({ error: "restaurante não encontrado" }, { status: 404 });
+
+  const rules = {
+    cmv_percent: Number(restaurant.cmv_percent),
+    min_margin_percent: Number(restaurant.min_margin_percent),
+    salon_discount_cap: Number(restaurant.salon_discount_cap),
+  };
+  const gbCents = giftbackCents(rating, Number(restaurant.avg_ticket), rules);
+
+  let analysis: FeedbackAnalysis;
+  let source: "ai" | "cache" | "fallback" = "fallback";
+
+  try {
+    const prompt = `Restaurante: ${restaurant.name} | Nota: ${rating}/5 | Comentário: "${comment || "Sem comentário escrito"}" | Giftback gerado: R$ ${(gbCents / 100).toFixed(2)}`;
+    const out = await askGemini<FeedbackAnalysis>({
+      cacheScope: "salon-feedback",
+      system: SYSTEM,
+      prompt,
+      schema: SCHEMA,
+    });
+    analysis = out.data;
+    source = out.source;
+  } catch {
+    analysis =
+      rating >= 4
+        ? { sentiment: "positivo", action: "Creditar Giftback e agendar lembrete de retorno em 15 dias" }
+        : rating <= 2
+          ? { sentiment: "negativo", action: "Abrir alerta operacional e enviar Giftback de recuperação" }
+          : { sentiment: "neutro", action: "Registrar feedback no painel do parceiro" };
+  }
+
+  await supa.from("checkins").update({ giftback_cents: gbCents }).eq("id", checkin.id);
+
+  const { data: feedback, error } = await supa
+    .from("feedbacks")
+    .insert({
+      checkin_id: checkin.id,
+      rating,
+      comment: comment.slice(0, 300),
+      sentiment: analysis.sentiment,
+      action: analysis.action.slice(0, 140),
+      source,
+    })
+    .select()
+    .single();
+
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  return Response.json({
+    feedback,
+    giftback_cents: gbCents,
+  });
+}
+
+==> app/api/salon/checkin/route.ts <==
+import { db } from "@/lib/supabase";
+import { discountForCustomer, isIncremental } from "@/lib/guardrails";
+
+function maskPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  const ddd = digits.length >= 10 ? `(${digits.slice(0, 2)}) ` : "";
+  const last4 = digits.slice(-4);
+  return `${ddd}9****-${last4}`;
+}
+
+export async function POST(req: Request) {
+  const b = await req.json().catch(() => null);
+  if (!b?.restaurant_id || !b?.persona_id) {
+    return Response.json({ error: "restaurant_id e persona_id são obrigatórios" }, { status: 400 });
+  }
+
+  const supa = db();
+  const [{ data: restaurant }, { data: campaign }, { data: hist }] = await Promise.all([
+    supa.from("restaurants").select("*").eq("id", b.restaurant_id).single(),
+    b.campaign_id
+      ? supa.from("campaigns").select("*").eq("id", b.campaign_id).maybeSingle()
+      : supa.from("campaigns").select("*").eq("restaurant_id", b.restaurant_id).eq("status", "active").limit(1).maybeSingle(),
+    supa
+      .from("delivery_history")
+      .select("orders_30d")
+      .eq("persona_id", b.persona_id)
+      .eq("restaurant_id", b.restaurant_id)
+      .maybeSingle(),
+  ]);
+
+  if (!restaurant) return Response.json({ error: "restaurante não encontrado" }, { status: 404 });
+
+  const orders30d = Number(hist?.orders_30d ?? 0);
+  const incremental = isIncremental(orders30d);
+  const baseDiscount = campaign ? Number(campaign.discount_percent) : 0;
+  const appliedDiscount = discountForCustomer(baseDiscount, orders30d);
+
+  const optIn = Boolean(b.phone_optin);
+  const masked = optIn && b.phone ? maskPhone(String(b.phone)) : null;
+  const mode = b.mode === "totem" || b.mode === "qrcode" ? b.mode : restaurant.checkin_mode;
+  const partySize = Math.min(12, Math.max(1, Number(b.party_size ?? 2)));
+
+  const { data: checkin, error } = await supa
+    .from("checkins")
+    .insert({
+      restaurant_id: restaurant.id,
+      campaign_id: campaign?.id ?? null,
+      persona_id: b.persona_id,
+      mode,
+      party_size: partySize,
+      phone_masked: masked,
+      phone_optin: optIn && Boolean(masked),
+      is_incremental: incremental,
+      giftback_cents: 0,
+    })
+    .select()
+    .single();
+
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  return Response.json({
+    checkin,
+    applied_discount: appliedDiscount,
+    is_incremental: incremental,
+    orders_30d: orders30d,
+  });
+}
+
+==> app/api/health/route.ts <==
+import { db } from "../../../lib/supabase";
+
+export async function GET() {
+  const { data, error } = await db()
+    .from("restaurants")
+    .select("id,name,comer_fora_active");
+  if (error) {
+    return Response.json({ ok: false, error: error.message }, { status: 500 });
+  }
+  return Response.json({ ok: true, restaurants: data });
+}
+
+==> app/api/user/recommend/route.ts <==
+import { db } from "@/lib/supabase";
+import { askGemini } from "@/lib/gemini";
+import { discountForCustomer, isIncremental } from "@/lib/guardrails";
+
+type RankItem = {
+  restaurant_id: string;
+  match_score: number;
+  reason: string;
+  suggested_dish: string;
+};
+
+type RankResponse = {
+  recommendations: RankItem[];
+};
+
+const SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    recommendations: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          restaurant_id: { type: "STRING" },
+          match_score: { type: "INTEGER" },
+          reason: { type: "STRING" },
+          suggested_dish: { type: "STRING" },
+        },
+        required: ["restaurant_id", "match_score", "reason", "suggested_dish"],
+      },
+    },
+  },
+  required: ["recommendations"],
+};
+
+const SYSTEM =
+  "Você é o concierge do iFood Comer Fora em São Paulo. " +
+  "O cliente pode estar planejando qualquer tipo de roteiro presencial: almoço executivo entre reuniões, jantar a dois, happy hour com amigos, almoço em família no fim de semana ou um passeio no shopping. " +
+  "Receba o roteiro em texto livre do cliente, seu perfil e a lista real de restaurantes com campanhas ativas. " +
+  "Ranqueie os restaurantes do mais adequado ao menos adequado para aquele momento, explicando em 1 frase objetiva o porquê " +
+  "e sugerindo um item do cardápio informado. Nunca invente restaurantes nem percentuais de desconto. Responda apenas no JSON pedido.";
+
+export async function POST(req: Request) {
+  const b = await req.json().catch(() => null);
+  const personaId = b?.persona_id;
+  const mallId = b?.mall_id;
+  const planText = String(b?.plan_text ?? "").trim();
+
+  if (!personaId || !planText) {
+    return Response.json({ error: "persona_id e plan_text são obrigatórios" }, { status: 400 });
+  }
+
+  const supa = db();
+  const [{ data: persona }, { data: restaurants }, { data: campaigns }, { data: history }] = await Promise.all([
+    supa.from("personas").select("*").eq("id", personaId).single(),
+    supa.from("restaurants").select("*").eq("comer_fora_active", true),
+    supa.from("campaigns").select("*").eq("status", "active").order("created_at", { ascending: false }),
+    supa.from("delivery_history").select("*").eq("persona_id", personaId),
+  ]);
+
+  if (!persona) return Response.json({ error: "persona não encontrada" }, { status: 404 });
+
+  const filteredRestaurants = (restaurants ?? []).filter((r) => !mallId || r.mall_id === mallId);
+  if (filteredRestaurants.length === 0) {
+    return Response.json({ recommendations: [], ai_source: "fallback" });
+  }
+
+  const catalog = filteredRestaurants.map((r) => {
+    const activeCamp = (campaigns ?? []).find((c) => c.restaurant_id === r.id) ?? null;
+    const hist = (history ?? []).find((h) => h.restaurant_id === r.id);
+    const orders30d = Number(hist?.orders_30d ?? 0);
+    const baseDiscount = activeCamp ? Number(activeCamp.discount_percent) : 0;
+
+    return {
+      restaurant: r,
+      campaign: activeCamp,
+      orders_30d: orders30d,
+      is_incremental: isIncremental(orders30d),
+      customer_discount: discountForCustomer(baseDiscount, orders30d),
+    };
+  });
+
+  const prompt =
+    `Cliente: ${persona.name} (${persona.profile})\n` +
+    `Roteiro / ocasião desejada: "${planText}"\n\n` +
+    `Restaurantes disponíveis:\n` +
+    catalog
+      .map(
+        (c) =>
+          `- id: ${c.restaurant.id} | nome: ${c.restaurant.name} | culinária: ${c.restaurant.cuisine} | ticket médio: R$ ${c.restaurant.avg_ticket} | modo salão: ${c.restaurant.checkin_mode} | cardápio: ${JSON.stringify(c.restaurant.menu)} | campanha: ${c.campaign ? `${c.campaign.title} (${c.campaign.description})` : "sem campanha ativa"}`
+      )
+      .join("\n");
+
+  let ranked: RankItem[] = [];
+  let aiSource: "ai" | "cache" | "fallback" = "fallback";
+
+  try {
+    const out = await askGemini<RankResponse>({
+      cacheScope: "user-recommend-v2",
+      system: SYSTEM,
+      prompt,
+      schema: SCHEMA,
+    });
+    ranked = out.data.recommendations ?? [];
+    aiSource = out.source;
+  } catch {
+    ranked = catalog.map((c, idx) => ({
+      restaurant_id: c.restaurant.id,
+      match_score: Math.max(60, 95 - idx * 10),
+      reason: c.campaign
+        ? `Campanha ativa (${c.campaign.title}) alinhada ao seu roteiro de hoje.`
+        : `Boa opção de ${c.restaurant.cuisine} com ticket médio de R$ ${c.restaurant.avg_ticket}.`,
+      suggested_dish: Array.isArray(c.restaurant.menu) && c.restaurant.menu[0] ? String(c.restaurant.menu[0]) : "Combo da casa",
+    }));
+  }
+
+  const merged = catalog
+    .map((item) => {
+      const aiMatch = ranked.find((r) => r.restaurant_id === item.restaurant.id);
+      return {
+        ...item,
+        match_score: aiMatch ? Math.min(100, Math.max(1, Number(aiMatch.match_score))) : 70,
+        reason: aiMatch?.reason ?? `Opção de ${item.restaurant.cuisine} disponível para check-in via ${item.restaurant.checkin_mode}.`,
+        suggested_dish:
+          aiMatch?.suggested_dish ??
+          (Array.isArray(item.restaurant.menu) && item.restaurant.menu[0] ? String(item.restaurant.menu[0]) : "Sugestão do chef"),
+      };
+    })
+    .sort((a, b) => b.match_score - a.match_score);
+
+  return Response.json({ recommendations: merged, ai_source: aiSource });
+}
+
+==> app/api/state/route.ts <==
+import { db } from "@/lib/supabase";
+
+
+export async function GET() {
+  const supa = db();
+
+  const [malls, restaurants, slots, campaigns, personas, checkins, feedbacks] = await Promise.all([
+    supa.from("malls").select("*").order("name"),
+    supa.from("restaurants").select("*").order("name"),
+    supa.from("idle_slots").select("*").order("id"),
+    supa.from("campaigns").select("*").eq("status", "active").order("created_at", { ascending: false }),
+    supa.from("personas").select("*").order("name"),
+    supa.from("checkins").select("*").order("created_at", { ascending: false }).limit(30),
+    supa.from("feedbacks").select("*").order("created_at", { ascending: false }).limit(30),
+  ]);
+
+  const err =
+    malls.error ||
+    restaurants.error ||
+    slots.error ||
+    campaigns.error ||
+    personas.error ||
+    checkins.error ||
+    feedbacks.error;
+
+  if (err) {
+    return Response.json({ error: err.message }, { status: 500 });
+  }
+
+  return Response.json({
+    malls: malls.data ?? [],
+    restaurants: restaurants.data ?? [],
+    idle_slots: slots.data ?? [],
+    campaigns: campaigns.data ?? [],
+    personas: personas.data ?? [],
+    checkins: checkins.data ?? [],
+    feedbacks: feedbacks.data ?? [],
+  });
+}
+
+==> app/api/partner/config/route.ts <==
+import { db } from "@/lib/supabase";
+
+export async function POST(req: Request) {
+  const b = await req.json().catch(() => null);
+  if (!b?.restaurant_id) {
+    return Response.json({ error: "restaurant_id obrigatório" }, { status: 400 });
+  }
+
+  const updates: Record<string, unknown> = {};
+  if (typeof b.comer_fora_active === "boolean") {
+    updates.comer_fora_active = b.comer_fora_active;
+  }
+  if (b.checkin_mode === "totem" || b.checkin_mode === "qrcode") {
+    updates.checkin_mode = b.checkin_mode;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return Response.json({ error: "nenhum campo válido para atualizar" }, { status: 400 });
+  }
+
+  const { data, error } = await db()
+    .from("restaurants")
+    .update(updates)
+    .eq("id", b.restaurant_id)
+    .select()
+    .single();
+
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  return Response.json({ restaurant: data });
+}
+
+==> app/api/partner/suggest-campaign/route.ts <==
+import { db } from "@/lib/supabase";
+import { askGemini } from "@/lib/gemini";
+import { approveDiscount, marginCeiling } from "@/lib/guardrails";
+
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+type Slot = { id: number; weekday: number; start_hour: number; end_hour: number; idle_percent: number };
+type Draft = { title: string; description: string; slot_id: number; discount_percent: number; rationale: string };
+
+const SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    description: { type: "STRING" },
+    slot_id: { type: "INTEGER" },
+    discount_percent: { type: "NUMBER" },
+    rationale: { type: "STRING" },
+  },
+  required: ["title", "description", "slot_id", "discount_percent", "rationale"],
+};
+
+const SYSTEM =
+  "Você cria campanhas do iFood Comer Fora para restaurantes parceiros (rua, polos comerciais e shoppings) em São Paulo. " +
+  "Escolha a janela com mais mesas vazias, proponha um desconto percentual que atraia clientes " +
+  "e escreva um título (até 60 caracteres) e uma descrição curta, em português do Brasil. " +
+  "Não escreva percentuais nem valores no título ou na descrição: o sistema acrescenta o desconto aprovado. " +
+  "slot_id deve ser exatamente um dos ids informados. Responda apenas no JSON pedido.";
+
+function bestSlot(slots: Slot[]): Slot {
+  return slots.reduce((a, b) => (b.idle_percent > a.idle_percent ? b : a));
+}
+
+// Plano B quando a IA falha ou estoura a cota: regra simples e previsível.
+function fallbackDraft(name: string, slots: Slot[]): Draft {
+  const s = bestSlot(slots);
+  return {
+    title: `${DIAS[s.weekday]} no ${name}: mesa te esperando`,
+    description: `Desconto no salão na ${DIAS[s.weekday]}, das ${s.start_hour}h às ${s.end_hour}h.`,
+    slot_id: s.id,
+    discount_percent: Math.round(s.idle_percent / 6),
+    rationale: "Sugestão calculada por regra (IA indisponível): quanto mais ociosa a janela, maior o desconto.",
+  };
+}
+
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => null);
+  const restaurantId = body?.restaurant_id;
+  if (!restaurantId) return Response.json({ error: "restaurant_id obrigatório" }, { status: 400 });
+
+  const supa = db();
+  const { data: r } = await supa.from("restaurants").select("*").eq("id", restaurantId).single();
+  const { data: slotRows } = await supa.from("idle_slots").select("*").eq("restaurant_id", restaurantId);
+  const slots = (slotRows ?? []) as Slot[];
+  if (!r || slots.length === 0) {
+    return Response.json({ error: "restaurante ou janelas não encontrados" }, { status: 404 });
+  }
+
+  const rules = {
+    cmv_percent: Number(r.cmv_percent),
+    min_margin_percent: Number(r.min_margin_percent),
+    salon_discount_cap: Number(r.salon_discount_cap),
+  };
+
+  // A IA NÃO recebe custo nem margem: dado financeiro sensível fica só no nosso código.
+  const janelas = slots
+    .map((s) => `- id ${s.id}: ${DIAS[s.weekday]}, ${s.start_hour}h às ${s.end_hour}h, ${s.idle_percent}% das mesas vazias`)
+    .join("\n");
+  const prompt =
+    `Restaurante: ${r.name} (${r.cuisine}), ticket médio R$ ${r.avg_ticket}.\n` +
+    `Janelas ociosas:\n${janelas}\n\nCrie UMA campanha de salão para uma dessas janelas.`;
+
+  let draft: Draft;
+  let aiSource: "ai" | "cache" | "fallback";
+  let aiError: string | undefined;
+  try {
+    const out = await askGemini<Draft>({ cacheScope: "suggest-campaign", system: SYSTEM, prompt, schema: SCHEMA });
+    draft = out.data;
+    aiSource = out.source;
+  } catch (e) {
+    aiError = e instanceof Error ? e.message : String(e);
+    draft = fallbackDraft(r.name, slots);
+    aiSource = "fallback";
+  }
+
+  // Nunca confiar na saída da IA: valida janela, tamanho dos textos e desconto.
+  const slot = slots.find((s) => s.id === Number(draft.slot_id)) ?? bestSlot(slots);
+  draft.slot_id = slot.id;
+  draft.title = String(draft.title).slice(0, 80);
+  draft.description = String(draft.description).slice(0, 240);
+
+  const guardrail = approveDiscount(Number(draft.discount_percent), rules);
+
+  // O texto precisa refletir o desconto APROVADO, não o que a IA pediu.
+  const pct = `${guardrail.approved}%`;
+  const regexPct = /\d+(?:[.,]\d+)?\s?%/g;
+  const citouPercentual = /\d+(?:[.,]\d+)?\s?%/.test(draft.description);
+  draft.title = draft.title.replace(regexPct, pct);
+  draft.description = draft.description.replace(regexPct, pct);
+  if (!citouPercentual) draft.description += ` ${pct} de desconto no salão.`;
+
+  return Response.json({
+    restaurant_id: restaurantId,
+    ai_source: aiSource,
+    ai_error: aiError,
+    draft,
+    slot,
+    guardrail,
+    margin_ceiling: marginCeiling(rules),
+  });
+}
+
+==> app/api/partner/publish/route.ts <==
+import { db } from "@/lib/supabase";
+import { approveDiscount } from "@/lib/guardrails";
+
+export async function POST(req: Request) {
+  const b = await req.json().catch(() => null);
+  if (!b?.restaurant_id || !b?.title) {
+    return Response.json({ error: "restaurant_id e title são obrigatórios" }, { status: 400 });
+  }
+
+  const supa = db();
+  const { data: r } = await supa.from("restaurants").select("*").eq("id", b.restaurant_id).single();
+  if (!r) return Response.json({ error: "restaurante não encontrado" }, { status: 404 });
+
+  const rules = {
+    cmv_percent: Number(r.cmv_percent),
+    min_margin_percent: Number(r.min_margin_percent),
+    salon_discount_cap: Number(r.salon_discount_cap),
+  };
+  const requested = Number(b.requested_discount);
+  const decision = approveDiscount(requested, rules);
+
+  const source = b.source === "fallback" ? "fallback" : b.source === "manual" ? "manual" : "ai";
+
+  const { data, error } = await supa
+    .from("campaigns")
+    .insert({
+      restaurant_id: r.id,
+      title: String(b.title).slice(0, 80),
+      description: String(b.description ?? "").slice(0, 240),
+      slot_id: b.slot_id ?? null,
+      discount_percent: decision.approved,
+      ai_discount_percent: Number.isFinite(requested) ? requested : null,
+      guardrail_applied: decision.applied,
+      source,
+      status: "active",
+    })
+    .select()
+    .single();
+
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  return Response.json({ campaign: data, guardrail: decision });
+}
+
+==> scripts/test-guardrails.ts <==
+import { approveDiscount, discountForCustomer, giftbackCents } from "../lib/guardrails";
+
+const cantina = { cmv_percent: 32, min_margin_percent: 22, salon_discount_cap: 25 };
+const sushi = { cmv_percent: 36, min_margin_percent: 48, salon_discount_cap: 20 };
+
+console.log("Cantina, IA pede 40%:", approveDiscount(40, cantina));
+console.log("Sushi, IA pede 40%:", approveDiscount(40, sushi));
+console.log("Desconto de 20% para quem fez 0, 2 e 6 pedidos:", [0, 2, 6].map((n) => discountForCustomer(20, n)));
+console.log("Giftback nota 5, ticket R$78 (centavos):", giftbackCents(5, 78, cantina));

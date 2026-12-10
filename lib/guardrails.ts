@@ -6,17 +6,12 @@ export type Rules = {
   salon_discount_cap: number;  // teto de desconto definido pelo dono
 };
 
-// Política anticanibalização: que fração do desconto o cliente recebe
-// conforme os pedidos de delivery que fez NESTE restaurante nos últimos 30 dias.
-// >>> Para mudar a política ao vivo, edite só esta lista. <<<
 export const CANNIBALIZATION_TIERS = [
   { maxOrders: 0, share: 1.0 },          // sem delivery recente: demanda nova, desconto total
   { maxOrders: 2, share: 0.5 },          // delivery ocasional: metade do desconto
   { maxOrders: Infinity, share: 0.25 },  // delivery frequente: desconto mínimo
 ];
 
-// Desconto máximo que preserva a margem mínima:
-// (1 - d) - cmv >= margem_minima  =>  d <= 100 - cmv - margem_minima
 export function marginCeiling(r: Rules): number {
   return Math.max(0, 100 - r.cmv_percent - r.min_margin_percent);
 }
@@ -52,19 +47,15 @@ export function cannibalizationShare(orders30d: number): number {
   return tier ? tier.share : 0;
 }
 
-// Cliente sem delivery recente no restaurante = demanda incremental (a métrica do case).
 export function isIncremental(orders30d: number): boolean {
   return orders30d === 0;
 }
 
-// Desconto que ESTE cliente recebe, dado o desconto aprovado da campanha.
 export function discountForCustomer(campaignDiscount: number, orders30d: number): number {
   return Math.round(campaignDiscount * cannibalizationShare(orders30d) * 10) / 10;
 }
 
-// Giftback pós-consumo, em centavos. Nunca passa do que a margem suporta.
-// avgTicket está em reais: reais * pct = centavos (pct/100 * 100).
 export function giftbackCents(rating: number, avgTicket: number, r: Rules): number {
-  const pct = rating >= 4 ? 10 : rating <= 2 ? 15 : 0; // alta: fidelizar; baixa: recuperar
+  const pct = rating >= 4 ? 10 : rating <= 2 ? 15 : 0;
   return Math.round(avgTicket * Math.min(pct, marginCeiling(r)));
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   IFoodTopLogo,
   RestaurantLogo,
@@ -15,6 +15,7 @@ import {
   calculateDistanceKm,
   formatTravelEstimate,
   REALTIME_HUBS,
+  SP_FALLBACK_HUB,
 } from "@/lib/restaurantMeta";
 import {
   SEASONS,
@@ -23,6 +24,8 @@ import {
   WINBACK_COHORTS,
   generatePartnerPlaybook,
   parseCampaignMeta,
+  applyCalendarGuardrail,
+  isEventPast,
   type SeasonId,
   type CalendarEventItem,
 } from "@/lib/seasonalEngine";
@@ -61,6 +64,10 @@ type Campaign = {
   source: string;
   status: string;
   created_at: string;
+  kind?: string | null;
+  season_id?: string | null;
+  max_spots?: number | null;
+  event_date_label?: string | null;
 };
 type Persona = { id: string; name: string; profile: string };
 type Checkin = {
@@ -90,6 +97,7 @@ type Feedback = {
 type Recommendation = {
   restaurant: Restaurant;
   campaign: Campaign | null;
+  calendarEventId?: string;
   orders_30d: number;
   is_incremental: boolean;
   customer_discount: number;
@@ -97,6 +105,8 @@ type Recommendation = {
   reason: string;
   suggested_dish: string;
   distanceKm?: number;
+  requiresReservation?: boolean;
+  availableSpots?: number;
 };
 
 type GuardrailDecision = {
@@ -104,6 +114,25 @@ type GuardrailDecision = {
   approved: number;
   applied: boolean;
   reasons: string[];
+};
+
+type CampaignDraftPreview = {
+  title: string;
+  description: string;
+  slot_id: number;
+  rationale: string;
+  ai_source: string;
+  ai_error?: string;
+  guardrail: GuardrailDecision;
+};
+
+type ActiveReservation = {
+  code: string;
+  targetId: string;
+  restaurantId: string;
+  partySize: number;
+  dateLabel: string;
+  createdAt: string;
 };
 
 const DIAS_SEMANA = [
@@ -115,6 +144,31 @@ const DIAS_SEMANA = [
   "Sexta-feira",
   "Sábado",
 ];
+
+function formatAiSourceLabel(source?: string | null): string {
+  if (!source) return "Aguardando IA";
+  if (source === "ai") return "Gemini AI • Ao vivo";
+  if (source === "cache") return "Gemini AI • Cache";
+  if (source === "fallback") return "Fallback Determinístico";
+  return `Motor: ${source}`;
+}
+
+function formatBrPhone(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 11);
+  if (digits.length === 0) return "";
+  if (digits.length <= 2) return `(${digits}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+}
+
+function previewMaskedPhone(value: string): string | null {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  return `(${digits.slice(0, 2)}) 9****-${digits.slice(-4)}`;
+}
 
 function LargeStickerCard({
   src,
@@ -183,7 +237,8 @@ export default function ComerForaApp() {
     "realtime"
   );
   const [activeSeason, setActiveSeason] = useState<SeasonId>("default");
-  const [lastAiEngineStatus, setLastAiEngineStatus] = useState<string>("Gemini AI • Pronto");
+  const [lastAiEngineStatus, setLastAiEngineStatus] = useState<string>("Aguardando chamada IA");
+  const [resettingDemo, setResettingDemo] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -196,11 +251,13 @@ export default function ComerForaApp() {
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
 
-  // Partner Idle Campaign state
+  // Partner Idle Campaign state (2-step: Draft -> Review -> Publish)
   const [selectedRestId, setSelectedRestId] = useState("");
   const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
   const [desiredDiscount, setDesiredDiscount] = useState(40);
-  const [generatingCamp, setGeneratingCamp] = useState(false);
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+  const [publishingDraft, setPublishingDraft] = useState(false);
+  const [draftPreview, setDraftPreview] = useState<CampaignDraftPreview | null>(null);
   const [lastCampOutput, setLastCampOutput] = useState<{
     campaign: Campaign;
     guardrail: GuardrailDecision;
@@ -209,20 +266,25 @@ export default function ComerForaApp() {
   } | null>(null);
 
   // Partner Seasonal Events & Confraternização state
-  const [eventSeasonId, setEventSeasonId] = useState<SeasonId>("criancas");
-  const [eventDateLabel, setEventDateLabel] = useState("12 Out • Dia das Crianças (12h00–17h00)");
+  const [eventSeasonId, setEventSeasonId] = useState<SeasonId>("dezembro");
+  const [eventDateLabel, setEventDateLabel] = useState("19 Dez 2026 • Sábado (20h00)");
+  const [eventSlotId, setEventSlotId] = useState<number | null>(null);
   const [eventGroupSize, setEventGroupSize] = useState(12);
   const [eventDiscount, setEventDiscount] = useState(20);
   const [eventTitle, setEventTitle] = useState("");
   const [eventDescription, setEventDescription] = useState("");
+  const [eventAiSource, setEventAiSource] = useState<string | null>(null);
   const [generatingAiEvent, setGeneratingAiEvent] = useState(false);
   const [publishingEvent, setPublishingEvent] = useState(false);
   const [eventPublishedBanner, setEventPublishedBanner] = useState<string | null>(null);
+  const eventCustomizedRef = useRef(false);
 
   // Partner Win-back / Leads state
   const [selectedCohortId, setSelectedCohortId] = useState(WINBACK_COHORTS[0].id);
-  const [winbackDiscount, setWinbackDiscount] = useState(25);
+  const [winbackSlotId, setWinbackSlotId] = useState<number | null>(null);
+  const [winbackDiscount, setWinbackDiscount] = useState(20);
   const [winbackCopy, setWinbackCopy] = useState(WINBACK_COHORTS[0].defaultHook);
+  const [winbackAiSource, setWinbackAiSource] = useState<string | null>(null);
   const [generatingAiWinback, setGeneratingAiWinback] = useState(false);
   const [publishingWinback, setPublishingWinback] = useState(false);
   const [winbackPublishedBanner, setWinbackPublishedBanner] = useState<string | null>(null);
@@ -239,7 +301,7 @@ export default function ComerForaApp() {
   });
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsStatusText, setGpsStatusText] = useState(
-    "Simulando ponto em SP ou clique para ativar seu GPS real"
+    "Ponto simulado em SP ou clique para ativar seu GPS"
   );
   const [realtimeIntent, setRealtimeIntent] = useState(
     "Estou saindo do evento gastronômico e quero descobrir restaurantes próximos sem fila com benefício."
@@ -252,12 +314,14 @@ export default function ComerForaApp() {
   const [recSource, setRecSource] = useState<string | null>(null);
   const [calendarFilterSeason, setCalendarFilterSeason] = useState<SeasonId | "all">("all");
 
-  // Salon Check-in & Feedback state
+  // Reservation -> Check-in -> Feedback 4-stage journey state
   const [activeRec, setActiveRec] = useState<Recommendation | null>(null);
   const [activeCardKey, setActiveCardKey] = useState<string | null>(null);
+  const [reservedSpotsByTarget, setReservedSpotsByTarget] = useState<Record<string, number>>({});
+  const [activeReservation, setActiveReservation] = useState<ActiveReservation | null>(null);
   const [partySize, setPartySize] = useState(2);
-  const [phone, setPhone] = useState("11987654321");
-  const [phoneOptin, setPhoneOptin] = useState(true);
+  const [phone, setPhone] = useState("");
+  const [phoneOptin, setPhoneOptin] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [lastCheckin, setLastCheckin] = useState<{
     checkin: Checkin;
@@ -276,6 +340,7 @@ export default function ComerForaApp() {
   const [lastFeedback, setLastFeedback] = useState<{
     feedback: Feedback;
     giftback_cents: number;
+    already_submitted?: boolean;
   } | null>(null);
 
   const loadState = useCallback(async () => {
@@ -284,31 +349,42 @@ export default function ComerForaApp() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao carregar estado");
 
+      const loadedRestaurants: Restaurant[] = data.restaurants || [];
+      const loadedSlots: IdleSlot[] = data.idle_slots || [];
+      const loadedPersonas: Persona[] = data.personas || [];
+
       setMalls(data.malls || []);
-      setRestaurants(data.restaurants || []);
-      setSlots(data.idle_slots || []);
+      setRestaurants(loadedRestaurants);
+      setSlots(loadedSlots);
       setCampaigns(data.campaigns || []);
-      setPersonas(data.personas || []);
+      setPersonas(loadedPersonas);
       setCheckins(data.checkins || []);
       setFeedbacks(data.feedbacks || []);
 
-      if (data.restaurants?.length && !selectedRestId) {
-        const firstRest = data.restaurants[0];
-        setSelectedRestId(firstRest.id);
-        const firstSlot = (data.idle_slots || []).find(
-          (s: IdleSlot) => s.restaurant_id === firstRest.id
-        );
-        if (firstSlot) setSelectedSlotId(firstSlot.id);
+      if (loadedRestaurants.length > 0) {
+        setSelectedRestId((prev) => {
+          const chosenId = prev && loadedRestaurants.some((r) => r.id === prev)
+            ? prev
+            : loadedRestaurants[0].id;
+          const firstSlot = loadedSlots.find((s) => s.restaurant_id === chosenId);
+          if (firstSlot) {
+            setSelectedSlotId((sPrev) => sPrev ?? firstSlot.id);
+            setEventSlotId((sPrev) => sPrev ?? firstSlot.id);
+            setWinbackSlotId((sPrev) => sPrev ?? firstSlot.id);
+          }
+          return chosenId;
+        });
       }
-      if (data.personas?.length && !selectedPersonaId) {
-        setSelectedPersonaId(data.personas[0].id);
+
+      if (loadedPersonas.length > 0) {
+        setSelectedPersonaId((prev) => prev || loadedPersonas[0].id);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erro inesperado");
     } finally {
       setLoading(false);
     }
-  }, [selectedRestId, selectedPersonaId]);
+  }, []);
 
   useEffect(() => {
     loadState();
@@ -316,8 +392,10 @@ export default function ComerForaApp() {
 
   const currentRest = restaurants.find((r) => r.id === selectedRestId) || restaurants[0];
 
+  // Atualiza o playbook padrão apenas quando a loja ou a sazonalidade muda explicitamente (não sobrescreve após refetch)
   useEffect(() => {
     if (!currentRest) return;
+    if (eventCustomizedRef.current) return;
     const pb = generatePartnerPlaybook({
       restaurantName: currentRest.name,
       cuisine: currentRest.cuisine,
@@ -326,7 +404,8 @@ export default function ComerForaApp() {
     });
     setEventTitle(pb.title);
     setEventDescription(pb.description);
-  }, [currentRest, eventSeasonId, eventGroupSize]);
+    setEventAiSource(null);
+  }, [selectedRestId, eventSeasonId, eventGroupSize, currentRest]);
 
   const getQueueForRestaurant = useCallback(
     (restId: string) => {
@@ -338,12 +417,17 @@ export default function ComerForaApp() {
         (max, s) => Math.max(max, Number(s.idle_percent || 0)),
         0
       );
-      const liveCount = checkins.filter((ck) => ck.restaurant_id === restId).length;
+      const cutoff60m = Date.now() - 60 * 60 * 1000;
+      const recentCount60m = checkins.filter(
+        (ck) =>
+          ck.restaurant_id === restId &&
+          new Date(ck.created_at).getTime() >= cutoff60m
+      ).length;
       return getSalonQueueStatus({
         restaurantId: restId,
         hasActiveCampaign: hasCamp,
         maxIdlePercent: maxIdle,
-        liveCheckinsCount: liveCount,
+        recentCheckinsCount60m: recentCount60m,
       });
     },
     [campaigns, slots, checkins]
@@ -367,6 +451,10 @@ export default function ComerForaApp() {
     : 0;
   const willTriggerGuardrail = desiredDiscount > effectiveCap;
 
+  // Apenas lojas com Comer Fora ativo aparecem no App do Cliente
+  const activeRestaurants = restaurants.filter((r) => r.comer_fora_active);
+  const activeRestaurantMap = new Map(activeRestaurants.map((r) => [r.id, r]));
+
   const parsedCampaigns = campaigns.map((c) => ({
     raw: c,
     meta: parseCampaignMeta(c),
@@ -374,32 +462,63 @@ export default function ComerForaApp() {
   }));
 
   const partnerPublishedEvents: CalendarEventItem[] = parsedCampaigns
-    .filter((item) => item.meta.kind === "event" && item.restaurant)
-    .map((item) => ({
-      id: item.raw.id,
-      dateLabel: `${SEASONS[item.meta.seasonId].monthLabel} • Reserva Aberta`,
-      seasonId: item.meta.seasonId,
-      title: item.meta.cleanTitle,
-      restaurantId: item.raw.restaurant_id,
-      restaurantName: item.restaurant!.name,
-      description: item.raw.description,
-      decorHighlight: SEASONS[item.meta.seasonId].defaultDecorTip,
-      availableSpots: 16,
-      discountPercent: Number(item.raw.discount_percent),
-      isPartnerPublished: true,
-    }));
+    .filter((item) => item.meta.kind === "event" && item.restaurant && item.restaurant.comer_fora_active)
+    .map((item) => {
+      const checkinsForCamp = checkins
+        .filter((ck) => ck.campaign_id === item.raw.id)
+        .reduce((acc, ck) => acc + Number(ck.party_size || 0), 0);
+      const localReserved = reservedSpotsByTarget[item.raw.id] || 0;
+      const remaining = Math.max(0, item.meta.maxSpots - checkinsForCamp - localReserved);
 
-  const allCalendarEvents = [...partnerPublishedEvents, ...DEFAULT_CALENDAR_EVENTS];
+      return {
+        id: item.raw.id,
+        dateISO: "2026-12-19",
+        dateLabel: item.meta.dateLabel,
+        seasonId: item.meta.seasonId,
+        title: item.meta.cleanTitle,
+        restaurantId: item.raw.restaurant_id,
+        restaurantName: item.restaurant!.name,
+        description: item.raw.description,
+        decorHighlight: SEASONS[item.meta.seasonId].defaultDecorTip,
+        availableSpots: remaining,
+        discountPercent: Number(item.raw.discount_percent),
+        isPartnerPublished: true,
+      };
+    });
+
+  const guardedDefaultEvents: CalendarEventItem[] = DEFAULT_CALENDAR_EVENTS.filter((ev) =>
+    activeRestaurantMap.has(ev.restaurantId)
+  ).map((ev) => {
+    const r = activeRestaurantMap.get(ev.restaurantId);
+    const rules = r
+      ? {
+          cmv_percent: Number(r.cmv_percent),
+          min_margin_percent: Number(r.min_margin_percent),
+          salon_discount_cap: Number(r.salon_discount_cap),
+        }
+      : undefined;
+    const guarded = applyCalendarGuardrail(ev, rules);
+    const localReserved = reservedSpotsByTarget[ev.id] || 0;
+    return {
+      ...guarded,
+      availableSpots: Math.max(0, guarded.availableSpots - localReserved),
+    };
+  });
+
+  const allCalendarEvents = [...partnerPublishedEvents, ...guardedDefaultEvents];
   const filteredCalendarEvents =
     calendarFilterSeason === "all"
       ? allCalendarEvents
       : allCalendarEvents.filter((ev) => ev.seasonId === calendarFilterSeason);
 
   const winbackCampaigns = parsedCampaigns.filter(
-    (item) => item.meta.kind === "winback" && item.restaurant
+    (item) =>
+      item.meta.kind === "winback" &&
+      item.restaurant &&
+      item.restaurant.comer_fora_active
   );
 
-  const nearestRestaurants = [...restaurants]
+  const nearestRestaurants = [...activeRestaurants]
     .map((r) => {
       const loc = getRestaurantLocation(r.id, r.name);
       const distanceKm = calculateDistanceKm(
@@ -411,6 +530,32 @@ export default function ComerForaApp() {
       return { restaurant: r, location: loc, distanceKm };
     })
     .sort((a, b) => a.distanceKm - b.distanceKm);
+
+  async function handleResetDemo() {
+    setResettingDemo(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/demo/reset", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao resetar demo");
+      setDraftPreview(null);
+      setLastCampOutput(null);
+      setEventPublishedBanner(null);
+      setWinbackPublishedBanner(null);
+      setRecommendations([]);
+      setActiveRec(null);
+      setActiveCardKey(null);
+      setActiveReservation(null);
+      setReservedSpotsByTarget({});
+      setLastCheckin(null);
+      setLastFeedback(null);
+      await loadState();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro ao resetar demo");
+    } finally {
+      setResettingDemo(false);
+    }
+  }
 
   async function handleConfigUpdate(updates: {
     comer_fora_active?: boolean;
@@ -431,39 +576,74 @@ export default function ComerForaApp() {
     await loadState();
   }
 
-  async function handleGenerateCampaign() {
+  // Etapa 1: Gerar Prévia com IA (Human-in-the-loop antes de publicar)
+  async function handleGenerateCampaignDraft() {
     if (!currentRest) return;
-    setGeneratingCamp(true);
+    setGeneratingDraft(true);
     setError(null);
     setLastCampOutput(null);
     try {
+      const chosenSlotId = restSlots.some((s) => s.id === selectedSlotId)
+        ? selectedSlotId
+        : restSlots[0]?.id ?? null;
+
       const sugRes = await fetch("/api/partner/suggest-campaign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ restaurant_id: currentRest.id }),
+        body: JSON.stringify({
+          restaurant_id: currentRest.id,
+          preferred_slot_id: chosenSlotId,
+        }),
       });
       const sug = await sugRes.json();
       if (!sugRes.ok) throw new Error(sug.error || "Erro ao sugerir campanha");
 
-      setLastAiEngineStatus(
-        sug.ai_source === "ai"
-          ? "Gemini AI • Ativo"
-          : `Motor: ${sug.ai_source}`
-      );
+      setLastAiEngineStatus(formatAiSourceLabel(sug.ai_source));
 
-      const chosenSlotId = restSlots.some((s) => s.id === selectedSlotId)
-        ? selectedSlotId
-        : sug.draft.slot_id;
+      const approvedForSlider = Math.min(Number(desiredDiscount), effectiveCap);
+      const previewDecision: GuardrailDecision = {
+        requested: Number(desiredDiscount),
+        approved: approvedForSlider,
+        applied: Number(desiredDiscount) > effectiveCap,
+        reasons:
+          Number(desiredDiscount) > effectiveCap
+            ? [`Limitado a ${effectiveCap}% pela trava de margem/teto da loja`]
+            : [],
+      };
+
+      setDraftPreview({
+        title: sug.draft.title,
+        description: sug.draft.description,
+        slot_id: chosenSlotId ?? sug.draft.slot_id,
+        rationale: sug.draft.rationale,
+        ai_source: sug.ai_source,
+        ai_error: sug.ai_error,
+        guardrail: previewDecision,
+      });
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro ao gerar prévia da campanha");
+    } finally {
+      setGeneratingDraft(false);
+    }
+  }
+
+  // Etapa 2: Parceiro revisa e aprova publicação
+  async function handleApproveAndPublishDraft() {
+    if (!currentRest || !draftPreview) return;
+    setPublishingDraft(true);
+    setError(null);
+    try {
       const pubRes = await fetch("/api/partner/publish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           restaurant_id: currentRest.id,
-          title: sug.draft.title,
-          description: sug.draft.description,
-          slot_id: chosenSlotId,
+          title: draftPreview.title,
+          description: draftPreview.description,
+          slot_id: draftPreview.slot_id,
           requested_discount: Number(desiredDiscount),
-          source: sug.ai_source,
+          source: draftPreview.ai_source,
+          kind: "idle",
         }),
       });
       const pub = await pubRes.json();
@@ -472,14 +652,15 @@ export default function ComerForaApp() {
       setLastCampOutput({
         campaign: pub.campaign,
         guardrail: pub.guardrail,
-        rationale: sug.draft.rationale,
-        ai_source: sug.ai_source,
+        rationale: draftPreview.rationale,
+        ai_source: draftPreview.ai_source,
       });
+      setDraftPreview(null);
       await loadState();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Erro ao gerar campanha");
+      setError(e instanceof Error ? e.message : "Erro ao publicar campanha");
     } finally {
-      setGeneratingCamp(false);
+      setPublishingDraft(false);
     }
   }
 
@@ -488,29 +669,36 @@ export default function ComerForaApp() {
     setGeneratingAiEvent(true);
     setError(null);
     try {
+      const chosenSlot = restSlots.find((s) => s.id === eventSlotId) ?? restSlots[0];
       const res = await fetch("/api/partner/suggest-campaign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           restaurant_id: currentRest.id,
-          theme_context: `Data comemorativa: ${SEASONS[eventSeasonId].label} (${SEASONS[eventSeasonId].monthLabel}), grupo de ${eventGroupSize} pessoas`,
+          preferred_slot_id: chosenSlot?.id ?? null,
+          theme_context: `Data comemorativa: ${SEASONS[eventSeasonId].label} (${eventDateLabel}), grupo de ${eventGroupSize} pessoas`,
         }),
       });
       const data = await res.json();
-      if (res.ok && data.draft) {
-        setLastAiEngineStatus(
-          data.ai_source === "ai"
-            ? "Gemini AI • Ativo"
-            : `Motor: ${data.ai_source}`
-        );
+      if (!res.ok) throw new Error(data.error || "Falha ao consultar Gemini");
+
+      setLastAiEngineStatus(formatAiSourceLabel(data.ai_source));
+      setEventAiSource(data.ai_source);
+      eventCustomizedRef.current = true;
+
+      if (data.ai_error) {
+        setError(`Gemini indisponível (${data.ai_error}) — texto gerado pelo fallback determinístico.`);
+      }
+
+      if (data.draft) {
         const season = SEASONS[eventSeasonId];
         setEventTitle(`${season.label} • ${data.draft.title}`);
         setEventDescription(
           `${data.draft.description} | Ambientação sugerida: ${season.defaultDecorTip}`
         );
       }
-    } catch {
-      // Keep local playbook if network fails
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro ao gerar sugestão sazonal com Gemini");
     } finally {
       setGeneratingAiEvent(false);
     }
@@ -522,18 +710,24 @@ export default function ComerForaApp() {
     setError(null);
     setEventPublishedBanner(null);
     try {
-      const taggedTitle = `[EVENTO:${eventSeasonId}] ${eventTitle.trim()}`;
-      const fullDesc = `${eventDateLabel} • ${eventDescription.trim()}`;
+      const chosenSlotId = restSlots.some((s) => s.id === eventSlotId)
+        ? eventSlotId
+        : restSlots[0]?.id ?? null;
+
       const res = await fetch("/api/partner/publish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           restaurant_id: currentRest.id,
-          title: taggedTitle,
-          description: fullDesc,
-          slot_id: restSlots[0]?.id ?? null,
+          title: eventTitle.trim(),
+          description: eventDescription.trim(),
+          slot_id: chosenSlotId,
           requested_discount: Number(eventDiscount),
-          source: "ai-seasonal-planner",
+          source: eventAiSource || "ai-seasonal-planner",
+          kind: "event",
+          season_id: eventSeasonId,
+          max_spots: Number(eventGroupSize),
+          event_date_label: eventDateLabel.trim(),
         }),
       });
       const data = await res.json();
@@ -541,7 +735,7 @@ export default function ComerForaApp() {
 
       const approved = data.guardrail?.approved ?? eventDiscount;
       setEventPublishedBanner(
-        `Evento publicado no Calendário do Cliente com ${approved}% OFF${
+        `Evento publicado com ${eventGroupSize} lugares e ${approved}% OFF${
           data.guardrail?.applied ? ` (ajustado pelo guardrail de ${eventDiscount}%)` : ""
         }!`
       );
@@ -560,27 +754,33 @@ export default function ComerForaApp() {
     try {
       const cohort =
         WINBACK_COHORTS.find((c) => c.id === selectedCohortId) || WINBACK_COHORTS[0];
+      const chosenSlot = restSlots.find((s) => s.id === winbackSlotId) ?? restSlots[0];
       const res = await fetch("/api/partner/suggest-campaign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           restaurant_id: currentRest.id,
+          preferred_slot_id: chosenSlot?.id ?? null,
           winback_segment: cohort.name,
         }),
       });
       const data = await res.json();
-      if (res.ok && data.draft) {
-        setLastAiEngineStatus(
-          data.ai_source === "ai"
-            ? "Gemini AI • Ativo"
-            : `Motor: ${data.ai_source}`
-        );
+      if (!res.ok) throw new Error(data.error || "Falha ao consultar Gemini");
+
+      setLastAiEngineStatus(formatAiSourceLabel(data.ai_source));
+      setWinbackAiSource(data.ai_source);
+
+      if (data.ai_error) {
+        setError(`Gemini indisponível (${data.ai_error}) — copy gerada pelo fallback determinístico.`);
+      }
+
+      if (data.draft) {
         setWinbackCopy(
           `Convite especial do ${currentRest.name}: ${data.draft.title} — ${data.draft.description}`
         );
       }
-    } catch {
-      // Keep default copy on error
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro ao gerar copy de reativação");
     } finally {
       setGeneratingAiWinback(false);
     }
@@ -594,29 +794,34 @@ export default function ComerForaApp() {
     try {
       const cohort =
         WINBACK_COHORTS.find((c) => c.id === selectedCohortId) || WINBACK_COHORTS[0];
-      const taggedTitle = `[WINBACK] Reativação VIP • ${cohort.type}`;
-      const fullDesc = `Público: ${cohort.name} (${cohort.audienceSize} contatos via ${cohort.recommendedChannel}) • "${winbackCopy.trim()}"`;
+      const chosenSlotId = restSlots.some((s) => s.id === winbackSlotId)
+        ? winbackSlotId
+        : restSlots[0]?.id ?? null;
+
+      const cleanTitle = `Reativação VIP • ${cohort.type}`;
+      const fullDesc = `Simulação de audiência: ${cohort.name} (${cohort.audienceSize} perfis elegíveis) • "${winbackCopy.trim()}"`;
 
       const res = await fetch("/api/partner/publish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           restaurant_id: currentRest.id,
-          title: taggedTitle,
+          title: cleanTitle,
           description: fullDesc,
-          slot_id: restSlots[0]?.id ?? null,
+          slot_id: chosenSlotId,
           requested_discount: Number(winbackDiscount),
-          source: "ai-winback-crm",
+          source: winbackAiSource || "ai-winback-crm",
+          kind: "winback",
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Erro ao disparar campanha de reativação");
+      if (!res.ok) throw new Error(data.error || "Erro ao publicar reativação");
 
       const approved = data.guardrail?.approved ?? winbackDiscount;
       setWinbackPublishedBanner(
-        `Campanha enviada para ${cohort.audienceSize} clientes/leads com ${approved}% OFF${
-          data.guardrail?.applied ? ` (guardrail ajustou de ${winbackDiscount}%)` : ""
-        } e publicada no App do Cliente!`
+        `Simulação concluída para ${cohort.audienceSize} perfis elegíveis (${approved}% OFF${
+          data.guardrail?.applied ? `, ajustado pelo guardrail de ${winbackDiscount}%` : ""
+        }) — oferta ativa no App do Cliente!`
       );
       await loadState();
     } catch (e: unknown) {
@@ -628,7 +833,7 @@ export default function ComerForaApp() {
 
   function handleRequestBrowserGps() {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsStatusText("GPS indisponível neste navegador — use um dos locais abaixo.");
+      setGpsStatusText("GPS indisponível neste navegador — usando polo selecionado em SP.");
       return;
     }
     setGpsLoading(true);
@@ -637,9 +842,24 @@ export default function ComerForaApp() {
       (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        setRealtimeCoords({ lat, lng });
-        setRealtimeLocationLabel(`Minha Localização GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-        setGpsStatusText("GPS conectado em tempo real!");
+        const distFromSp = calculateDistanceKm(
+          lat,
+          lng,
+          SP_FALLBACK_HUB.lat,
+          SP_FALLBACK_HUB.lng
+        );
+
+        if (distFromSp > 50) {
+          setRealtimeCoords({ lat: SP_FALLBACK_HUB.lat, lng: SP_FALLBACK_HUB.lng });
+          setRealtimeLocationLabel(SP_FALLBACK_HUB.label);
+          setGpsStatusText(
+            `GPS detectado a ${distFromSp.toFixed(0)} km de SP — ativado fallback automático para Av. Paulista, SP.`
+          );
+        } else {
+          setRealtimeCoords({ lat, lng });
+          setRealtimeLocationLabel(`Minha Localização GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+          setGpsStatusText("GPS conectado em tempo real na Grande SP!");
+        }
         setGpsLoading(false);
       },
       () => {
@@ -676,6 +896,7 @@ export default function ComerForaApp() {
     setError(null);
     setActiveRec(null);
     setActiveCardKey(null);
+    setActiveReservation(null);
     setLastCheckin(null);
     setLastFeedback(null);
 
@@ -687,7 +908,7 @@ export default function ComerForaApp() {
       )
       .join("; ");
 
-    const composedPrompt = `[MODO TEMPO REAL • LOCALIZAÇÃO ATUAL: ${realtimeLocationLabel}] ${realtimeIntent}. Restaurantes mais próximos por GPS agora: ${topNearestSummary}. Monte um roteiro prático priorizando proximidade e menor fila.`;
+    const composedPrompt = `[MODO TEMPO REAL • LOCALIZAÇÃO ATUAL: ${realtimeLocationLabel}] ${realtimeIntent}. Restaurantes mais próximos por GPS agora: ${topNearestSummary}. Monte um roteiro prático priorizando proximidade, afinidade e menor fila.`;
 
     try {
       const res = await fetch("/api/user/recommend", {
@@ -701,6 +922,7 @@ export default function ComerForaApp() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao analisar roteiro em tempo real");
 
+      // Ranking composto: afinidade IA + proximidade GPS + salão sem fila
       const enriched: Recommendation[] = (data.recommendations || [])
         .map((rec: Recommendation) => {
           const loc = getRestaurantLocation(rec.restaurant.id, rec.restaurant.name);
@@ -710,24 +932,26 @@ export default function ComerForaApp() {
             loc.lat,
             loc.lng
           );
+          const queue = getQueueForRestaurant(rec.restaurant.id);
+          const proximityBonus = Math.max(0, 20 - dist * 3);
+          const queueBonus = queue.isFree ? 8 : 0;
+          const compositeScore = rec.match_score * 0.72 + proximityBonus + queueBonus;
+
           return {
             ...rec,
             distanceKm: dist,
+            _compositeScore: compositeScore,
             reason: `A ${formatTravelEstimate(dist)} de ${realtimeLocationLabel}. ${rec.reason}`,
           };
         })
         .sort(
-          (a: Recommendation, b: Recommendation) =>
-            (a.distanceKm ?? 99) - (b.distanceKm ?? 99)
+          (a: Recommendation & { _compositeScore: number }, b: Recommendation & { _compositeScore: number }) =>
+            b._compositeScore - a._compositeScore
         );
 
       setRecommendations(enriched);
       setRecSource(data.ai_source || null);
-      setLastAiEngineStatus(
-        data.ai_source === "ai"
-          ? "Gemini AI • Ativo"
-          : `Motor: ${data.ai_source || "ativo"}`
-      );
+      setLastAiEngineStatus(formatAiSourceLabel(data.ai_source));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erro ao buscar roteiros próximos");
     } finally {
@@ -741,6 +965,7 @@ export default function ComerForaApp() {
     setError(null);
     setActiveRec(null);
     setActiveCardKey(null);
+    setActiveReservation(null);
     setLastCheckin(null);
     setLastFeedback(null);
     try {
@@ -757,11 +982,7 @@ export default function ComerForaApp() {
       if (!res.ok) throw new Error(data.error || "Erro ao buscar recomendações");
       setRecommendations(data.recommendations || []);
       setRecSource(data.ai_source || null);
-      setLastAiEngineStatus(
-        data.ai_source === "ai"
-          ? "Gemini AI • Ativo"
-          : `Motor: ${data.ai_source || "ativo"}`
-      );
+      setLastAiEngineStatus(formatAiSourceLabel(data.ai_source));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erro ao buscar recomendações");
     } finally {
@@ -769,39 +990,78 @@ export default function ComerForaApp() {
     }
   }
 
-  function handleSelectCalendarEventForCheckin(ev: CalendarEventItem) {
+  function handleSelectCalendarEventForReservation(ev: CalendarEventItem) {
+    if (isEventPast(ev.dateISO) || ev.availableSpots <= 0) return;
     setActiveSeason(ev.seasonId);
     const rest =
-      restaurants.find((r) => r.id === ev.restaurantId) ||
-      restaurants.find((r) => r.name.toLowerCase() === ev.restaurantName.toLowerCase()) ||
-      restaurants[0];
-    if (!rest) return;
+      activeRestaurants.find((r) => r.id === ev.restaurantId) ||
+      activeRestaurants.find((r) => r.name.toLowerCase() === ev.restaurantName.toLowerCase());
+    if (!rest) {
+      setError("Este restaurante está pausado no Comer Fora no momento.");
+      return;
+    }
 
+    const isDbCampaign = campaigns.some((c) => c.id === ev.id);
     setActiveCardKey(`cal-${ev.id}`);
+    setPartySize(Math.min(4, Math.max(1, ev.availableSpots)));
+    setActiveReservation(null);
+    setLastCheckin(null);
+    setLastFeedback(null);
+
     setActiveRec({
       restaurant: rest,
-      campaign: {
-        id: ev.id,
-        restaurant_id: rest.id,
-        title: ev.title,
-        description: ev.description,
-        slot_id: null,
-        discount_percent: ev.discountPercent,
-        ai_discount_percent: ev.discountPercent,
-        guardrail_applied: false,
-        source: "seasonal-calendar",
-        status: "active",
-        created_at: new Date().toISOString(),
-      },
+      campaign: isDbCampaign
+        ? {
+            id: ev.id,
+            restaurant_id: rest.id,
+            title: ev.title,
+            description: ev.description,
+            slot_id: null,
+            discount_percent: ev.discountPercent,
+            ai_discount_percent: ev.discountPercent,
+            guardrail_applied: false,
+            source: "seasonal-calendar",
+            status: "active",
+            created_at: new Date().toISOString(),
+          }
+        : null,
+      calendarEventId: isDbCampaign ? undefined : ev.id,
       orders_30d: 0,
       is_incremental: true,
       customer_discount: ev.discountPercent,
       match_score: 98,
       reason: `Reserva especial (${ev.dateLabel}): ${ev.description}`,
-      suggested_dish: Array.isArray(rest.menu) && rest.menu[0] ? String(rest.menu[0]) : "Menu Especial",
+      suggested_dish:
+        Array.isArray(rest.menu) && rest.menu[0] ? String(rest.menu[0]) : "Menu Especial",
+      requiresReservation: true,
+      availableSpots: ev.availableSpots,
     });
-    setLastCheckin(null);
-    setLastFeedback(null);
+  }
+
+  function handleConfirmTableReservation() {
+    if (!activeRec) return;
+    const targetId = activeRec.campaign?.id || activeRec.calendarEventId || activeRec.restaurant.id;
+    const spotsToBook = Math.max(1, Math.min(partySize, activeRec.availableSpots ?? 30));
+
+    setReservedSpotsByTarget((prev) => ({
+      ...prev,
+      [targetId]: (prev[targetId] || 0) + spotsToBook,
+    }));
+
+    setActiveRec((prev) =>
+      prev && typeof prev.availableSpots === "number"
+        ? { ...prev, availableSpots: Math.max(0, prev.availableSpots - spotsToBook) }
+        : prev
+    );
+
+    setActiveReservation({
+      code: `RES-${Math.floor(100 + Math.random() * 899)}`,
+      targetId,
+      restaurantId: activeRec.restaurant.id,
+      partySize: spotsToBook,
+      dateLabel: activeRec.reason.split(":")[0] || "Reserva Confirmada",
+      createdAt: new Date().toISOString(),
+    });
   }
 
   function handleSelectWinbackForCheckin(item: {
@@ -810,6 +1070,9 @@ export default function ComerForaApp() {
     restaurant: Restaurant;
   }) {
     setActiveCardKey(`wb-${item.raw.id}`);
+    setActiveReservation(null);
+    setLastCheckin(null);
+    setLastFeedback(null);
     setActiveRec({
       restaurant: item.restaurant,
       campaign: item.raw,
@@ -823,12 +1086,15 @@ export default function ComerForaApp() {
           ? String(item.restaurant.menu[0])
           : "Prato Assinatura",
     });
-    setLastCheckin(null);
-    setLastFeedback(null);
   }
 
   async function handleCheckin() {
     if (!activeRec || !selectedPersonaId) return;
+    if (phoneOptin && !previewMaskedPhone(phone)) {
+      setError("Preencha um celular válido com DDD (10 ou 11 dígitos) ou desmarque o opt-in LGPD.");
+      return;
+    }
+
     setCheckingIn(true);
     setError(null);
     setLastFeedback(null);
@@ -844,18 +1110,21 @@ export default function ComerForaApp() {
         body: JSON.stringify({
           restaurant_id: activeRec.restaurant.id,
           campaign_id: validCampaignId,
+          calendar_event_id: activeRec.calendarEventId ?? null,
           persona_id: selectedPersonaId,
           mode: activeRec.restaurant.checkin_mode,
-          party_size: partySize,
-          phone,
+          party_size: activeReservation ? activeReservation.partySize : partySize,
+          phone: phoneOptin ? phone : "",
           phone_optin: phoneOptin,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao realizar check-in");
+
+      // Servidor é a fonte única da verdade para o desconto aplicado
       setLastCheckin({
         ...data,
-        applied_discount: activeRec.customer_discount || data.applied_discount,
+        applied_discount: Number(data.applied_discount ?? 0),
         restaurant_name: activeRec.restaurant.name,
         code: `IFD-${Math.floor(100 + Math.random() * 899)}`,
       });
@@ -868,7 +1137,7 @@ export default function ComerForaApp() {
   }
 
   async function handleFeedback() {
-    if (!lastCheckin) return;
+    if (!lastCheckin || lastFeedback) return;
     setSendingFeedback(true);
     setError(null);
     try {
@@ -884,6 +1153,9 @@ export default function ComerForaApp() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro ao enviar avaliação");
       setLastFeedback(data);
+      if (data.ai_source) {
+        setLastAiEngineStatus(formatAiSourceLabel(data.ai_source));
+      }
       await loadState();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erro na avaliação");
@@ -892,10 +1164,22 @@ export default function ComerForaApp() {
     }
   }
 
+  // Métricas alinhadas ao briefing do case iFood
   const totalCheckins = checkins.length;
   const incrementalCount = checkins.filter((c) => c.is_incremental).length;
   const incrementalPct =
     totalCheckins > 0 ? Math.round((incrementalCount / totalCheckins) * 100) : 0;
+
+  const activeSalonsPct =
+    restaurants.length > 0
+      ? Math.round((activeRestaurants.length / restaurants.length) * 100)
+      : 0;
+
+  const slotsWithCampaigns = new Set(
+    campaigns.filter((c) => c.status === "active" && c.slot_id !== null).map((c) => c.slot_id)
+  );
+  const slotFillRatePct =
+    slots.length > 0 ? Math.round((slotsWithCampaigns.size / slots.length) * 100) : 0;
 
   const activeRecLocation = activeRec
     ? getRestaurantLocation(activeRec.restaurant.id, activeRec.restaurant.name)
@@ -917,6 +1201,12 @@ export default function ComerForaApp() {
   function renderSalonExperiencePanel(isInlineMobile = false) {
     if (!activeRec || !activeRecLocation || !activeRecQueue) return null;
 
+    const needsReservationFirst = Boolean(activeRec.requiresReservation && !activeReservation);
+    const maxAllowedParty = activeRec.requiresReservation
+      ? Math.max(1, activeRec.availableSpots ?? 1)
+      : 30;
+    const maskedPreview = previewMaskedPhone(phone);
+
     return (
       <section
         className={`bg-white rounded-3xl border-2 border-[#EA1D2C] shadow-xl overflow-hidden ${
@@ -933,7 +1223,11 @@ export default function ComerForaApp() {
             />
             <div className="min-w-0">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
-                Check-in no Salão
+                {needsReservationFirst
+                  ? "Etapa 2/4 • Reserva de Mesa"
+                  : !lastCheckin
+                    ? "Etapa 3/4 • Check-in no Salão"
+                    : "Etapa 4/4 • Pós-Consumo & Giftback"}
               </p>
               <h3 className="font-extrabold text-sm leading-tight truncate text-white">
                 {activeRec.restaurant.name}
@@ -951,6 +1245,7 @@ export default function ComerForaApp() {
                 onClick={() => {
                   setActiveRec(null);
                   setActiveCardKey(null);
+                  setActiveReservation(null);
                 }}
                 className="text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-full cursor-pointer"
               >
@@ -958,6 +1253,20 @@ export default function ComerForaApp() {
               </button>
             )}
           </div>
+        </div>
+
+        {/* Barra de progresso da jornada Descoberta -> Reserva -> Chegada -> Retorno */}
+        <div className="px-5 py-2 bg-[#F7F7F8] border-b border-zinc-200 grid grid-cols-4 gap-1 text-[10px] font-extrabold text-center">
+          <span className="text-emerald-700">1. Descoberta ✓</span>
+          <span className={activeReservation || !activeRec.requiresReservation ? "text-emerald-700" : "text-[#EA1D2C]"}>
+            2. Reserva {activeReservation ? "✓" : activeRec.requiresReservation ? "•" : "—"}
+          </span>
+          <span className={lastCheckin ? "text-emerald-700" : !needsReservationFirst ? "text-[#EA1D2C]" : "text-zinc-400"}>
+            3. Check-in {lastCheckin ? "✓" : ""}
+          </span>
+          <span className={lastFeedback ? "text-emerald-700" : lastCheckin ? "text-[#EA1D2C]" : "text-zinc-400"}>
+            4. Giftback {lastFeedback ? "✓" : ""}
+          </span>
         </div>
 
         <div className="p-5 space-y-4">
@@ -984,8 +1293,69 @@ export default function ComerForaApp() {
             location={activeRecLocation}
           />
 
-          {!lastCheckin ? (
+          {needsReservationFirst ? (
             <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 space-y-1">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800">
+                  Reserva Antecipada com Bloqueio de Vagas
+                </span>
+                <p className="text-xs font-bold text-blue-950">
+                  Vagas disponíveis neste evento: {activeRec.availableSpots} lugares
+                </p>
+                <p className="text-[11px] text-blue-800">
+                  Ao confirmar a reserva, suas vagas são descontadas em tempo real e seu passe de check-in fica pronto para a chegada no salão.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-zinc-600 mb-1.5">
+                  Quantos lugares deseja reservar?
+                </label>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPartySize(Math.max(1, partySize - 1))}
+                    className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span className="font-extrabold text-base w-8 text-center">{partySize}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPartySize(Math.min(maxAllowedParty, partySize + 1))}
+                    className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleConfirmTableReservation}
+                className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-md transition cursor-pointer"
+              >
+                Confirmar Reserva ({partySize} {partySize === 1 ? "lugar" : "lugares"})
+              </button>
+            </div>
+          ) : !lastCheckin ? (
+            <div className="space-y-4">
+              {activeReservation && (
+                <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase text-blue-800 block">
+                      Reserva Confirmada • {activeReservation.partySize} lugares
+                    </span>
+                    <span className="text-xs font-bold text-blue-950">
+                      Apresente o código ao chegar no salão
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs font-extrabold bg-white px-2.5 py-1 rounded-lg border border-blue-200 text-blue-900">
+                    {activeReservation.code}
+                  </span>
+                </div>
+              )}
+
               <div className="p-4 rounded-2xl bg-[#111114] text-white flex items-center justify-between gap-4">
                 <div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
@@ -1008,29 +1378,32 @@ export default function ComerForaApp() {
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-zinc-600 mb-1.5">
-                  Quantidade de pessoas na mesa
-                </label>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setPartySize(Math.max(1, partySize - 1))}
-                    className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
-                  >
-                    -
-                  </button>
-                  <span className="font-extrabold text-base w-8 text-center">{partySize}</span>
-                  <button
-                    type="button"
-                    onClick={() => setPartySize(Math.min(30, partySize + 1))}
-                    className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
-                  >
-                    +
-                  </button>
+              {!activeReservation && (
+                <div>
+                  <label className="block text-xs font-bold text-zinc-600 mb-1.5">
+                    Quantidade de pessoas na mesa
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPartySize(Math.max(1, partySize - 1))}
+                      className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span className="font-extrabold text-base w-8 text-center">{partySize}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPartySize(Math.min(30, partySize + 1))}
+                      className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
+              {/* Consentimento LGPD explícito (desmarcado por padrão) */}
               <div className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-2.5">
                 <label className="flex items-start gap-2.5 text-xs text-zinc-700 cursor-pointer">
                   <input
@@ -1040,29 +1413,36 @@ export default function ComerForaApp() {
                     className="mt-0.5 accent-[#EA1D2C]"
                   />
                   <span>
-                    <strong>Opt-in LGPD:</strong> Vincular celular mascarado para receber Giftback em R$ após a refeição
+                    <strong>Consentimento LGPD (opcional):</strong> Autorizo vincular meu celular mascarado para receber Giftback em R$ após esta visita.
                   </span>
                 </label>
 
                 {phoneOptin && (
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="(11) 98765-4321"
-                    className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-white"
-                  />
+                  <div className="space-y-1">
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(formatBrPhone(e.target.value))}
+                      placeholder="(11) 98765-4321"
+                      className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-white"
+                    />
+                    <p className="text-[11px] text-zinc-500">
+                      {maskedPreview
+                        ? `Será salvo como: ${maskedPreview}`
+                        : "Digite DDD + número (10 ou 11 dígitos)"}
+                    </p>
+                  </div>
                 )}
               </div>
 
               <button
                 onClick={handleCheckin}
                 disabled={checkingIn}
-                className="w-full bg-[#EA1D2C] hover:bg-[#C81422] text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-md transition cursor-pointer"
+                className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-md transition cursor-pointer"
               >
                 {checkingIn
-                  ? "Validando check-in no salão..."
-                  : `Confirmar Check-in (${activeRec.customer_discount}% OFF)`}
+                  ? "Validando check-in no servidor..."
+                  : `Cheguei no Salão • Validar Check-in (${activeRec.customer_discount}% OFF)`}
               </button>
             </div>
           ) : (
@@ -1070,15 +1450,23 @@ export default function ComerForaApp() {
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase text-emerald-800">
-                    Passe Digital Validado
+                    Passe Validado pelo Servidor
                   </span>
                   <span className="font-mono text-xs font-extrabold bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 text-emerald-900">
                     {lastCheckin.code}
                   </span>
                 </div>
                 <p className="text-sm font-extrabold text-emerald-950">
-                  Benefício ativo: {lastCheckin.applied_discount}% OFF para{" "}
+                  Desconto oficial aplicado: {lastCheckin.applied_discount}% OFF para{" "}
                   {lastCheckin.checkin.party_size} pessoa(s)
+                </p>
+                <p className="text-[11px] text-emerald-800">
+                  Classificação:{" "}
+                  <strong>
+                    {lastCheckin.is_incremental
+                      ? "Cliente Incremental (0 pedidos delivery em 30d)"
+                      : `Recorrente (${lastCheckin.orders_30d} pedidos delivery em 30d)`}
+                  </strong>
                 </p>
                 {lastCheckin.checkin.phone_masked && (
                   <p className="text-xs text-emerald-700">
@@ -1093,7 +1481,7 @@ export default function ComerForaApp() {
                     Como foi sua experiência no salão?
                   </h4>
                   <p className="text-xs text-zinc-500">
-                    Sua avaliação libera Giftback automático dentro da margem da loja.
+                    Sua avaliação libera Giftback automático dentro da margem da loja (1 crédito por check-in).
                   </p>
                 </div>
 
@@ -1102,8 +1490,9 @@ export default function ComerForaApp() {
                     <button
                       key={star}
                       type="button"
+                      disabled={Boolean(lastFeedback)}
                       onClick={() => setRating(star)}
-                      className={`flex-1 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                      className={`flex-1 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer disabled:opacity-60 ${
                         rating === star
                           ? "bg-amber-400 border-amber-500 text-zinc-950 shadow-sm"
                           : "bg-[#F7F7F8] border-zinc-200 text-zinc-600 hover:bg-zinc-100"
@@ -1116,21 +1505,28 @@ export default function ComerForaApp() {
 
                 <textarea
                   rows={2}
+                  disabled={Boolean(lastFeedback)}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder="Conte como foi o atendimento ou o prato..."
-                  className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-xs bg-[#F7F7F8] focus:bg-white outline-none"
+                  className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-xs bg-[#F7F7F8] focus:bg-white outline-none disabled:opacity-60"
                 />
 
-                <button
-                  onClick={handleFeedback}
-                  disabled={sendingFeedback}
-                  className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-extrabold py-3 rounded-2xl text-xs transition cursor-pointer"
-                >
-                  {sendingFeedback
-                    ? "Calculando Giftback..."
-                    : "Enviar Avaliação e Desbloquear Giftback"}
-                </button>
+                {!lastFeedback ? (
+                  <button
+                    onClick={handleFeedback}
+                    disabled={sendingFeedback}
+                    className="w-full bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 text-white font-extrabold py-3 rounded-2xl text-xs transition cursor-pointer"
+                  >
+                    {sendingFeedback
+                      ? "Calculando Giftback..."
+                      : "Enviar Avaliação e Desbloquear Giftback"}
+                  </button>
+                ) : (
+                  <div className="w-full bg-emerald-100 text-emerald-900 font-extrabold py-2.5 rounded-2xl text-xs text-center border border-emerald-200">
+                    Avaliação registrada • Giftback creditado (envio único)
+                  </div>
+                )}
               </div>
 
               {lastFeedback && (
@@ -1183,32 +1579,44 @@ export default function ComerForaApp() {
               Comer Fora
             </span>
             <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
               {lastAiEngineStatus}
             </span>
           </div>
 
-          <div className="flex items-center bg-[#EFEFF2] p-1 rounded-full border border-zinc-200">
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => setTab("partner")}
-              className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
-                tab === "partner"
-                  ? "bg-[#EA1D2C] text-white shadow-md"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
+              type="button"
+              onClick={handleResetDemo}
+              disabled={resettingDemo}
+              title="Limpar testes da sessão e restaurar dados iniciais"
+              className="px-3 py-1.5 rounded-full text-[11px] font-extrabold bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border border-zinc-200 transition cursor-pointer disabled:opacity-50"
             >
-              Portal do Parceiro
+              {resettingDemo ? "Resetando..." : "Resetar Demo"}
             </button>
-            <button
-              onClick={() => setTab("user")}
-              className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
-                tab === "user"
-                  ? "bg-[#EA1D2C] text-white shadow-md"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
-            >
-              App do Cliente
-            </button>
+
+            <div className="flex items-center bg-[#EFEFF2] p-1 rounded-full border border-zinc-200">
+              <button
+                onClick={() => setTab("partner")}
+                className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+                  tab === "partner"
+                    ? "bg-[#EA1D2C] text-white shadow-md"
+                    : "text-zinc-600 hover:text-zinc-950"
+                }`}
+              >
+                Portal do Parceiro
+              </button>
+              <button
+                onClick={() => setTab("user")}
+                className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+                  tab === "user"
+                    ? "bg-[#EA1D2C] text-white shadow-md"
+                    : "text-zinc-600 hover:text-zinc-950"
+                }`}
+              >
+                App do Cliente
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -1232,13 +1640,13 @@ export default function ComerForaApp() {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-bold text-red-200 border border-white/10">
-                    <span>iFood para Restaurantes • {restaurants.length} Lojas Integradas em SP</span>
+                    <span>iFood para Restaurantes • {restaurants.length} Lojas de Exemplo em SP</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
                     Atraia novos públicos, lote datas comemorativas e resgate clientes inativos
                   </h1>
                   <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                    O Gemini AI sugere campanhas para horários vazios, decoração e datas comemorativas (Dia das Crianças, Natal, Páscoa, Mães) e resgate de leads — protegido pela trava determinística de margem.
+                    A IA cria ofertas para janelas ociosas, datas comemorativas e reativação CRM — com revisão humana antes de publicar e trava determinística protegendo CMV e margem mínima.
                   </p>
                 </div>
 
@@ -1250,46 +1658,46 @@ export default function ComerForaApp() {
               </div>
             </section>
 
-            {/* KPI Strip */}
+            {/* KPI Strip (Alinhada aos KPIs do briefing iFood) */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm">
-                <p className="text-xs font-bold text-zinc-500">Check-ins no Salão</p>
+                <p className="text-xs font-bold text-zinc-500">Preenchimento de Janelas (Rede)</p>
                 <div className="mt-2 flex items-baseline justify-between">
-                  <span className="text-3xl font-extrabold text-zinc-900">{totalCheckins}</span>
-                  <span className="text-[11px] font-bold text-zinc-600 bg-zinc-100 px-2.5 py-0.5 rounded-full">
-                    Tempo real
+                  <span className="text-3xl font-extrabold text-[#EA1D2C]">{slotFillRatePct}%</span>
+                  <span className="text-[11px] font-bold text-red-700 bg-[#FFF0F1] px-2.5 py-0.5 rounded-full">
+                    {slotsWithCampaigns.size}/{slots.length} janelas
                   </span>
                 </div>
               </div>
 
               <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm">
-                <p className="text-xs font-bold text-zinc-500">Demanda Incremental</p>
+                <p className="text-xs font-bold text-zinc-500">Salões Ativos no Comer Fora</p>
+                <div className="mt-2 flex items-baseline justify-between">
+                  <span className="text-3xl font-extrabold text-zinc-900">{activeSalonsPct}%</span>
+                  <span className="text-[11px] font-bold text-zinc-600 bg-zinc-100 px-2.5 py-0.5 rounded-full">
+                    {activeRestaurants.length}/{restaurants.length} lojas
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm">
+                <p className="text-xs font-bold text-zinc-500">Demanda Incremental (Proxy 30d)</p>
                 <div className="mt-2 flex items-baseline justify-between">
                   <span className="text-3xl font-extrabold text-[#00A268]">{incrementalPct}%</span>
                   <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
-                    {incrementalCount} novos
+                    {incrementalCount}/{totalCheckins} check-ins
                   </span>
                 </div>
               </div>
 
               <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm">
-                <p className="text-xs font-bold text-zinc-500">Eventos & Reativações</p>
-                <div className="mt-2 flex items-baseline justify-between">
-                  <span className="text-3xl font-extrabold text-[#EA1D2C]">
-                    {partnerPublishedEvents.length + winbackCampaigns.length}
-                  </span>
-                  <span className="text-[11px] font-bold text-red-700 bg-[#FFF0F1] px-2.5 py-0.5 rounded-full">
-                    Ativos no App
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm">
-                <p className="text-xs font-bold text-zinc-500">Teto Seguro da Loja</p>
+                <p className="text-xs font-bold text-zinc-500">
+                  Teto Seguro ({currentRest?.name?.split(" ")[0] ?? "Loja"})
+                </p>
                 <div className="mt-2 flex items-baseline justify-between">
                   <span className="text-3xl font-extrabold text-zinc-900">{effectiveCap}%</span>
                   <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full">
-                    Margem mín. {currentRest?.min_margin_percent ?? 0}%
+                    100% conformidade
                   </span>
                 </div>
               </div>
@@ -1299,7 +1707,7 @@ export default function ComerForaApp() {
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
-                  Lojas Integradas ({restaurants.length} endereços reais em São Paulo)
+                  Lojas Integradas ({restaurants.length} endereços de exemplo em São Paulo)
                 </h2>
                 <span className="text-xs font-semibold text-zinc-500 hidden sm:inline">
                   Selecione a unidade para gerenciar
@@ -1318,6 +1726,10 @@ export default function ComerForaApp() {
                         setSelectedRestId(r.id);
                         const first = slots.find((s) => s.restaurant_id === r.id);
                         setSelectedSlotId(first ? first.id : null);
+                        setEventSlotId(first ? first.id : null);
+                        setWinbackSlotId(first ? first.id : null);
+                        eventCustomizedRef.current = false;
+                        setDraftPreview(null);
                         setLastCampOutput(null);
                         setEventPublishedBanner(null);
                         setWinbackPublishedBanner(null);
@@ -1334,10 +1746,10 @@ export default function ComerForaApp() {
                           className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
                             r.comer_fora_active
                               ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : "bg-zinc-100 text-zinc-500"
+                              : "bg-zinc-200 text-zinc-600"
                           }`}
                         >
-                          {r.checkin_mode}
+                          {r.comer_fora_active ? r.checkin_mode : "Pausado"}
                         </span>
                       </div>
                       <p className="font-extrabold text-sm text-zinc-900 truncate">{r.name}</p>
@@ -1363,7 +1775,7 @@ export default function ComerForaApp() {
                     : "text-zinc-600 hover:bg-zinc-100"
                 }`}
               >
-                1. Operação & Horários Ociosos
+                1. Operação, Kit QR & Horários Ociosos
               </button>
               <button
                 onClick={() => setPartnerSubTab("events")}
@@ -1373,7 +1785,7 @@ export default function ComerForaApp() {
                     : "text-zinc-600 hover:bg-zinc-100"
                 }`}
               >
-                <span>2. Datas Comemorativas, Decoração & Confraternizações</span>
+                <span>2. Datas Comemorativas, Decoração & Grupos</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-black/15">
                   Reflete no Cliente
                 </span>
@@ -1458,7 +1870,7 @@ export default function ComerForaApp() {
                                   currentRest.comer_fora_active ? "bg-emerald-500" : "bg-zinc-400"
                                 }`}
                               />
-                              {currentRest.comer_fora_active ? "Ativo no Comer Fora" : "Pausado"}
+                              {currentRest.comer_fora_active ? "Ativo no Comer Fora" : "Pausado (Oculto no App)"}
                             </button>
                           </div>
 
@@ -1526,16 +1938,42 @@ export default function ComerForaApp() {
                               </button>
                             </div>
                           </div>
+
+                          {/* Kit de Divulgação no Salão (resolve o dado de que apenas 20% divulgam o Comer Fora) */}
+                          <div className="p-4 rounded-2xl bg-[#111114] text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
+                                Kit de Divulgação no Salão • Adoção Comer Fora
+                              </span>
+                              <p className="text-sm font-extrabold">
+                                Display de Mesa & Cartaz Pronto ({currentRest.name})
+                              </p>
+                              <p className="text-xs text-zinc-300">
+                                &ldquo;Peça ou faça check-in pelo iFood Comer Fora e ganhe até{" "}
+                                <strong>{effectiveCap}% OFF</strong> + Giftback na próxima visita.&rdquo;
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <RealisticQrCode />
+                              <button
+                                type="button"
+                                onClick={() => window.print()}
+                                className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl border border-white/15 transition cursor-pointer"
+                              >
+                                Imprimir Cartaz
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       </section>
                     )}
 
-                    {/* Idle Slot AI Generator */}
+                    {/* Idle Slot AI Generator with Human-in-the-loop Preview */}
                     <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
-                            Gemini AI + Trava Determinística
+                            Gemini AI + Revisão Humana + Trava Determinística
                           </span>
                           <h3 className="text-lg font-extrabold text-zinc-900 mt-0.5">
                             Gerador de Campanha para Horário Ocioso
@@ -1665,23 +2103,117 @@ export default function ComerForaApp() {
                       </div>
 
                       <button
-                        onClick={handleGenerateCampaign}
-                        disabled={generatingCamp || !currentRest}
-                        className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
+                        onClick={handleGenerateCampaignDraft}
+                        disabled={generatingDraft || !currentRest}
+                        className="w-full bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
                       >
-                        {generatingCamp
-                          ? "Gemini gerando oferta e Guardrail validando margem..."
-                          : "Gerar Oferta com IA e Publicar no App"}
+                        {generatingDraft
+                          ? "Gemini gerando prévia e simulando Guardrail..."
+                          : "1º Passo: Gerar Prévia com IA para Revisão"}
                       </button>
+
+                      {/* Etapa de Revisão e Aprovação pelo Parceiro (Human-in-the-loop) */}
+                      {draftPreview && (
+                        <div className="p-5 rounded-2xl border-2 border-[#EA1D2C] bg-[#FFF0F1]/40 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-[#EA1D2C]">
+                              Pré-Visualização & Aprovação do Parceiro
+                            </span>
+                            <span className="text-[11px] font-bold bg-white px-2.5 py-0.5 rounded-full border border-zinc-200 text-zinc-800">
+                              {formatAiSourceLabel(draftPreview.ai_source)}
+                            </span>
+                          </div>
+
+                          {draftPreview.ai_error && (
+                            <p className="text-[11px] font-semibold text-amber-800 bg-amber-100 px-3 py-2 rounded-xl">
+                              Aviso IA: {draftPreview.ai_error} (usando fallback determinístico)
+                            </p>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-white p-3 rounded-xl border border-zinc-200">
+                              <span className="text-[11px] text-zinc-500 block">Solicitado</span>
+                              <strong
+                                className={`text-lg font-extrabold ${
+                                  willTriggerGuardrail ? "text-zinc-400 line-through" : "text-zinc-900"
+                                }`}
+                              >
+                                {desiredDiscount}%
+                              </strong>
+                            </div>
+                            <div className="bg-white p-3 rounded-xl border border-emerald-300">
+                              <span className="text-[11px] text-emerald-700 font-bold block">
+                                Aprovado pelo Guardrail
+                              </span>
+                              <strong className="text-lg font-extrabold text-emerald-600">
+                                {Math.min(desiredDiscount, effectiveCap)}% OFF
+                              </strong>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2.5">
+                            <div>
+                              <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                                Título da Oferta (editável pelo parceiro)
+                              </label>
+                              <input
+                                type="text"
+                                value={draftPreview.title}
+                                onChange={(e) =>
+                                  setDraftPreview({ ...draftPreview, title: e.target.value })
+                                }
+                                className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-bold bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                                Descrição (editável pelo parceiro)
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={draftPreview.description}
+                                onChange={(e) =>
+                                  setDraftPreview({ ...draftPreview, description: e.target.value })
+                                }
+                                className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs bg-white"
+                              />
+                            </div>
+                          </div>
+
+                          <p className="text-xs text-zinc-600 bg-white p-2.5 rounded-xl border border-zinc-200">
+                            <strong>Racional:</strong> {draftPreview.rationale}
+                          </p>
+
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={handleApproveAndPublishDraft}
+                              disabled={publishingDraft}
+                              className="flex-1 bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3 px-4 rounded-xl text-xs shadow-md transition cursor-pointer"
+                            >
+                              {publishingDraft
+                                ? "Publicando no banco..."
+                                : `2º Passo: Aprovar e Publicar (${Math.min(desiredDiscount, effectiveCap)}% OFF)`}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDraftPreview(null)}
+                              className="px-4 py-3 rounded-xl text-xs font-bold bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50 cursor-pointer"
+                            >
+                              Descartar
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {lastCampOutput && (
                         <div className="p-5 rounded-2xl border-2 border-amber-300 bg-amber-50/80 space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
-                              Auditoria do Guardrail
+                              Campanha Publicada • Auditoria do Guardrail
                             </span>
                             <span className="text-[11px] font-bold bg-white px-2.5 py-0.5 rounded-full border border-amber-200 text-zinc-700">
-                              Fonte: {lastCampOutput.ai_source}
+                              {formatAiSourceLabel(lastCampOutput.ai_source)}
                             </span>
                           </div>
 
@@ -1701,12 +2233,6 @@ export default function ComerForaApp() {
                               </strong>
                             </div>
                           </div>
-
-                          {lastCampOutput.rationale && (
-                            <p className="text-xs text-zinc-700 bg-white p-3 rounded-xl border border-amber-200/70">
-                              <strong>Racional da IA:</strong> {lastCampOutput.rationale}
-                            </p>
-                          )}
 
                           {lastCampOutput.guardrail.applied && (
                             <p className="text-xs font-bold text-amber-950 bg-amber-200/70 px-3 py-2 rounded-xl">
@@ -1734,7 +2260,7 @@ export default function ComerForaApp() {
                                   </p>
                                   {meta.kind === "event" && (
                                     <span className="text-[10px] font-bold bg-blue-100 text-blue-900 px-2 py-0.5 rounded-full">
-                                      Evento Sazonal
+                                      Evento ({meta.maxSpots} vagas)
                                     </span>
                                   )}
                                   {meta.kind === "winback" && (
@@ -1772,17 +2298,24 @@ export default function ComerForaApp() {
                           Datas Comemorativas, Decoração & Confraternizações
                         </h3>
                         <p className="text-xs text-zinc-500 mt-1">
-                          A IA monta o pacote de atração, sugere a ambientação física do salão e publica no Calendário do Cliente.
+                          Vincule o evento a uma janela ociosa, defina vagas reais (2 a 80 lugares) e revise o texto antes de publicar.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleAskGeminiForSeasonalEvent}
-                        disabled={generatingAiEvent}
-                        className="text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-2 rounded-xl transition cursor-pointer"
-                      >
-                        {generatingAiEvent ? "Consultando Gemini..." : "Refinar Ideia com Gemini"}
-                      </button>
+                      <div className="flex flex-col items-end gap-1">
+                        <button
+                          type="button"
+                          onClick={handleAskGeminiForSeasonalEvent}
+                          disabled={generatingAiEvent}
+                          className="text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-2 rounded-xl transition cursor-pointer"
+                        >
+                          {generatingAiEvent ? "Consultando Gemini..." : "Refinar Ideia com Gemini"}
+                        </button>
+                        {eventAiSource && (
+                          <span className="text-[10px] font-bold text-zinc-500">
+                            {formatAiSourceLabel(eventAiSource)}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div>
@@ -1798,6 +2331,7 @@ export default function ComerForaApp() {
                               key={sId}
                               type="button"
                               onClick={() => {
+                                eventCustomizedRef.current = false;
                                 setEventSeasonId(sId);
                                 setEventDateLabel(`${s.monthLabel} • Reserva Especial`);
                               }}
@@ -1822,7 +2356,7 @@ export default function ComerForaApp() {
                     <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-extrabold text-zinc-900">
-                          Sugestão de Decoração & Experiência no Salão (IA)
+                          Sugestão de Decoração & Experiência no Salão
                         </span>
                         <span className="text-[11px] font-bold text-[#EA1D2C]">
                           {SEASONS[eventSeasonId].badge}
@@ -1836,20 +2370,28 @@ export default function ComerForaApp() {
                           </li>
                         ))}
                       </ul>
-                      <div className="pt-2 border-t border-zinc-200/80">
-                        <p className="text-[11px] font-bold text-zinc-500">
-                          Convite pronto para divulgação da data comemorativa:
-                        </p>
-                        <p className="text-xs italic text-zinc-800 bg-white p-3 rounded-xl border border-zinc-200 mt-1">
-                          &ldquo;{currentPlaybook.inviteMessage}&rdquo;
-                        </p>
-                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Data & Horário do Evento
+                          Janela Ociosa Vinculada
+                        </label>
+                        <select
+                          value={eventSlotId ?? ""}
+                          onChange={(e) => setEventSlotId(Number(e.target.value))}
+                          className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
+                        >
+                          {restSlots.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {DIAS_SEMANA[Number(s.weekday)]} ({s.start_hour}h–{s.end_hour}h)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Data & Horário
                         </label>
                         <input
                           type="text"
@@ -1860,20 +2402,23 @@ export default function ComerForaApp() {
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Vagas / Lugares
+                          Vagas Reais (2–80)
                         </label>
                         <input
                           type="number"
                           min={2}
                           max={80}
                           value={eventGroupSize}
-                          onChange={(e) => setEventGroupSize(Number(e.target.value))}
+                          onChange={(e) => {
+                            eventCustomizedRef.current = false;
+                            setEventGroupSize(Math.min(80, Math.max(2, Number(e.target.value))));
+                          }}
                           className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Benefício (% OFF)
+                          Benefício (Teto {effectiveCap}%)
                         </label>
                         <input
                           type="number"
@@ -1889,12 +2434,15 @@ export default function ComerForaApp() {
                     <div className="space-y-3">
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Título do Evento no Calendário do Cliente
+                          Título do Evento (revise antes de publicar)
                         </label>
                         <input
                           type="text"
                           value={eventTitle}
-                          onChange={(e) => setEventTitle(e.target.value)}
+                          onChange={(e) => {
+                            eventCustomizedRef.current = true;
+                            setEventTitle(e.target.value);
+                          }}
                           className="w-full border border-zinc-200 rounded-xl px-3.5 py-2.5 text-xs font-bold bg-white"
                         />
                       </div>
@@ -1905,7 +2453,10 @@ export default function ComerForaApp() {
                         <textarea
                           rows={2}
                           value={eventDescription}
-                          onChange={(e) => setEventDescription(e.target.value)}
+                          onChange={(e) => {
+                            eventCustomizedRef.current = true;
+                            setEventDescription(e.target.value);
+                          }}
                           className="w-full border border-zinc-200 rounded-xl px-3.5 py-2 text-xs bg-white"
                         />
                       </div>
@@ -1918,7 +2469,7 @@ export default function ComerForaApp() {
                     >
                       {publishingEvent
                         ? "Publicando no Calendário do Cliente..."
-                        : "Publicar Data Especial no Calendário do Cliente"}
+                        : `Aprovar e Publicar Evento (${eventGroupSize} vagas)`}
                     </button>
 
                     {eventPublishedBanner && (
@@ -1954,22 +2505,29 @@ export default function ComerForaApp() {
                           Resgate de Clientes Inativos & Leads da Região
                         </h3>
                         <p className="text-xs text-zinc-500 mt-1">
-                          Identifique quem parou de pedir ou leads locais e dispare um convite presencial com margem protegida.
+                          Simulação de segmentação CRM: selecione o público elegível, gere o convite com Gemini e publique no App do Cliente com margem protegida.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleAskGeminiForWinback}
-                        disabled={generatingAiWinback}
-                        className="text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-2 rounded-xl transition cursor-pointer"
-                      >
-                        {generatingAiWinback ? "Gerando copy..." : "Gerar Mensagem com Gemini"}
-                      </button>
+                      <div className="flex flex-col items-end gap-1">
+                        <button
+                          type="button"
+                          onClick={handleAskGeminiForWinback}
+                          disabled={generatingAiWinback}
+                          className="text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-2 rounded-xl transition cursor-pointer"
+                        >
+                          {generatingAiWinback ? "Gerando copy..." : "Gerar Mensagem com Gemini"}
+                        </button>
+                        {winbackAiSource && (
+                          <span className="text-[10px] font-bold text-zinc-500">
+                            {formatAiSourceLabel(winbackAiSource)}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="space-y-2.5">
                       <label className="block text-xs font-bold text-zinc-600">
-                        1. Selecione a base de clientes perdidos ou leads:
+                        1. Selecione o segmento simulado na base CRM:
                       </label>
                       {WINBACK_COHORTS.map((cohort) => {
                         const selected = cohort.id === selectedCohortId;
@@ -1980,6 +2538,7 @@ export default function ComerForaApp() {
                             onClick={() => {
                               setSelectedCohortId(cohort.id);
                               setWinbackCopy(cohort.defaultHook);
+                              setWinbackAiSource(null);
                             }}
                             className={`w-full p-4 rounded-2xl border text-left transition cursor-pointer ${
                               selected
@@ -1992,7 +2551,7 @@ export default function ComerForaApp() {
                                 {cohort.name}
                               </span>
                               <span className="text-[11px] font-extrabold bg-zinc-900 text-white px-2.5 py-0.5 rounded-full">
-                                {cohort.audienceSize} contatos
+                                {cohort.audienceSize} perfis (simulação)
                               </span>
                             </div>
                             <p className="text-[11px] text-zinc-500 mt-1">
@@ -2004,10 +2563,10 @@ export default function ComerForaApp() {
                       })}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          2. Mensagem de Resgate gerada pela IA:
+                          2. Mensagem de Resgate (revise antes de publicar):
                         </label>
                         <textarea
                           rows={2}
@@ -2019,7 +2578,24 @@ export default function ComerForaApp() {
 
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Incentivo de Retorno (% OFF)
+                          Janela Ociosa
+                        </label>
+                        <select
+                          value={winbackSlotId ?? ""}
+                          onChange={(e) => setWinbackSlotId(Number(e.target.value))}
+                          className="w-full border border-zinc-200 rounded-2xl px-3 py-2.5 text-xs font-bold bg-[#F7F7F8]"
+                        >
+                          {restSlots.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {DIAS_SEMANA[Number(s.weekday)]} ({s.start_hour}h)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Incentivo (Teto {effectiveCap}%)
                         </label>
                         <input
                           type="number"
@@ -2038,8 +2614,8 @@ export default function ComerForaApp() {
                       className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
                     >
                       {publishingWinback
-                        ? "Disparando campanha de reativação..."
-                        : `Disparar Resgate para ${currentCohort.audienceSize} Contatos e Publicar no App`}
+                        ? "Publicando oferta VIP..."
+                        : `Simular Envio (${currentCohort.audienceSize} perfis) e Publicar no App`}
                     </button>
 
                     {winbackPublishedBanner && (
@@ -2067,7 +2643,7 @@ export default function ComerForaApp() {
               <div className="lg:col-span-4 space-y-6">
                 <section className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-zinc-900">Check-ins em Tempo Real</h3>
+                    <h3 className="text-sm font-extrabold text-zinc-900">Check-ins da Rede</h3>
                     <span className="text-[11px] font-extrabold text-[#EA1D2C]">
                       {checkins.length} registros
                     </span>
@@ -2119,7 +2695,7 @@ export default function ComerForaApp() {
                           <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-1 border-t border-zinc-200/60">
                             <span className="uppercase font-bold text-zinc-700">{ck.mode}</span>
                             <span>
-                              {ck.phone_masked ? `LGPD: ${ck.phone_masked}` : "Sem celular"}
+                              {ck.phone_masked ? `LGPD: ${ck.phone_masked}` : "Sem opt-in celular"}
                             </span>
                             {ck.giftback_cents > 0 && (
                               <span className="font-extrabold text-[#EA1D2C]">
@@ -2151,7 +2727,7 @@ export default function ComerForaApp() {
                         <div className="flex items-center justify-between font-bold">
                           <span className="text-amber-500">{"★".repeat(fb.rating)}</span>
                           <span className="capitalize text-zinc-500 text-[11px]">
-                            {fb.sentiment}
+                            {fb.sentiment} ({formatAiSourceLabel(fb.source)})
                           </span>
                         </div>
                         {fb.comment && (
@@ -2170,22 +2746,20 @@ export default function ComerForaApp() {
         ) : (
           /* CONSUMER APP VIEW */
           <>
-            {/* Dynamic Seasonal Hero Banner (updates automatically when selecting a commemorative date in Calendar) */}
+            {/* Dynamic Seasonal Hero Banner */}
             <section
               className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${currentSeasonTheme.heroGradient} text-white p-6 sm:p-8 shadow-xl transition-all duration-500`}
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 bg-black/25 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-extrabold">
-                    <span>
-                      iFood Comer Fora • {currentSeasonTheme.badge}
-                    </span>
+                    <span>iFood Comer Fora • {currentSeasonTheme.badge}</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
                     {getHeroHeadline(activeSeason)}
                   </h1>
                   <p className="text-sm sm:text-base text-white/90 leading-relaxed">
-                    Use o Modo Tempo Real perto de eventos gastronômicos ou shoppings, planeje roteiros com o Concierge IA ou explore datas comemorativas temáticas no calendário abaixo.
+                    Descubra restaurantes ativos perto de você, reserve sua mesa em eventos temáticos ou faça check-in no salão com benefício validado pelo servidor.
                   </p>
                 </div>
 
@@ -2256,13 +2830,13 @@ export default function ComerForaApp() {
                     <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 pb-4">
                       <div>
                         <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
-                          Geolocalização + Eventos Gastronômicos + IA
+                          Geolocalização + Afinidade IA + Lotação ao Vivo
                         </span>
                         <h2 className="text-xl font-extrabold text-zinc-900 mt-0.5">
                           Modo Tempo Real: Onde você está agora?
                         </h2>
                         <p className="text-xs text-zinc-500 mt-1">
-                          Ative o GPS ou informe o evento gastronômico/shopping em que você está para a IA traçar o melhor roteiro ao seu redor.
+                          Exibe apenas os {activeRestaurants.length} restaurantes com Comer Fora ativo. Se seu GPS estiver fora de SP (&gt;50 km), usamos o polo Av. Paulista automaticamente.
                         </p>
                       </div>
                       <button
@@ -2310,7 +2884,7 @@ export default function ComerForaApp() {
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="text-[11px] font-bold text-zinc-500">
-                          Atalhos de Eventos Gastronômicos & Shoppings em SP:
+                          Atalhos de Polos em São Paulo:
                         </span>
                         <span className="text-[11px] font-semibold text-emerald-700">
                           {gpsStatusText}
@@ -2356,26 +2930,32 @@ export default function ComerForaApp() {
 
                     <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-2">
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 block">
-                        Radar ao vivo ao redor de {realtimeLocationLabel}
+                        Radar ao vivo ao redor de {realtimeLocationLabel} ({activeRestaurants.length} lojas ativas)
                       </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        {nearestRestaurants.slice(0, 3).map((item) => (
-                          <div
-                            key={item.restaurant.id}
-                            className="bg-white p-2.5 rounded-xl border border-zinc-200 text-xs"
-                          >
-                            <p className="font-extrabold text-zinc-900 truncate">
-                              {item.restaurant.name}
-                            </p>
-                            <p className="text-[11px] font-bold text-[#EA1D2C]">
-                              {formatTravelEstimate(item.distanceKm)}
-                            </p>
-                            <p className="text-[10px] text-zinc-500 truncate">
-                              {item.location.neighborhood}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
+                      {nearestRestaurants.length === 0 ? (
+                        <p className="text-xs text-zinc-500">
+                          Nenhuma loja ativa no Comer Fora no momento.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {nearestRestaurants.slice(0, 3).map((item) => (
+                            <div
+                              key={item.restaurant.id}
+                              className="bg-white p-2.5 rounded-xl border border-zinc-200 text-xs"
+                            >
+                              <p className="font-extrabold text-zinc-900 truncate">
+                                {item.restaurant.name}
+                              </p>
+                              <p className="text-[11px] font-bold text-[#EA1D2C]">
+                                {formatTravelEstimate(item.distanceKm)}
+                              </p>
+                              <p className="text-[10px] text-zinc-500 truncate">
+                                {item.location.neighborhood}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <button
@@ -2384,7 +2964,7 @@ export default function ComerForaApp() {
                       className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
                     >
                       {recommending
-                        ? "Gemini analisando localização, trânsito e lotação..."
+                        ? "Gemini analisando localização, afinidade e lotação..."
                         : "Gerar Roteiro Inteligente Perto de Mim"}
                     </button>
                   </section>
@@ -2483,8 +3063,8 @@ export default function ComerForaApp() {
                           Roteiros Recomendados ({recommendations.length})
                         </h2>
                         {recSource && (
-                          <span className="text-[11px] font-bold text-zinc-500">
-                            Motor IA: {recSource}
+                          <span className="text-[11px] font-bold text-zinc-600 bg-white px-2.5 py-0.5 rounded-full border border-zinc-200">
+                            {formatAiSourceLabel(recSource)}
                           </span>
                         )}
                       </div>
@@ -2567,6 +3147,7 @@ export default function ComerForaApp() {
                                     onClick={() => {
                                       setActiveRec(rec);
                                       setActiveCardKey(cardKey);
+                                      setActiveReservation(null);
                                       setLastCheckin(null);
                                       setLastFeedback(null);
                                     }}
@@ -2586,7 +3167,6 @@ export default function ComerForaApp() {
                               </div>
                             </div>
 
-                            {/* Mobile Inline Drawer: opens directly below the clicked restaurant card */}
                             {isCardActive && (
                               <div className="lg:hidden">{renderSalonExperiencePanel(true)}</div>
                             )}
@@ -2602,14 +3182,14 @@ export default function ComerForaApp() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
-                            Agenda Sazonal & Reservas Especiais
+                            Agenda Sazonal & Reservas Especiais (100% Guardrail)
                           </span>
                           <h2 className="text-lg font-extrabold text-zinc-900">
                             Calendário de Datas Comemorativas
                           </h2>
                         </div>
                         <span className="text-xs text-zinc-500">
-                          Selecione uma data comemorativa abaixo
+                          Datas vencidas são bloqueadas automaticamente
                         </span>
                       </div>
 
@@ -2652,9 +3232,17 @@ export default function ComerForaApp() {
                       const seasonCfg = SEASONS[ev.seasonId];
                       const loc = getRestaurantLocation(ev.restaurantId, ev.restaurantName);
                       const isCardActive = activeCardKey === `cal-${ev.id}`;
+                      const expired = isEventPast(ev.dateISO);
+                      const soldOut = ev.availableSpots <= 0;
+                      const unavailable = expired || soldOut;
+
                       return (
                         <div key={ev.id} className="space-y-2">
-                          <div className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden">
+                          <div
+                            className={`bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden ${
+                              unavailable ? "opacity-70" : ""
+                            }`}
+                          >
                             <div className="px-5 py-3 bg-[#111114] text-white flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
                               <div className="flex items-center gap-2 text-xs font-extrabold">
                                 <span>{ev.dateLabel}</span>
@@ -2663,9 +3251,16 @@ export default function ComerForaApp() {
                                     Publicado pelo Parceiro
                                   </span>
                                 )}
+                                {expired && (
+                                  <span className="bg-zinc-700 text-zinc-200 text-[10px] px-2 py-0.5 rounded-full">
+                                    Encerrado
+                                  </span>
+                                )}
                               </div>
                               <span className="text-xs font-extrabold bg-white/15 px-3 py-0.5 rounded-full">
-                                {ev.availableSpots} vagas • {ev.discountPercent}% OFF
+                                {expired
+                                  ? "Data passada"
+                                  : `${ev.availableSpots} vagas • ${ev.discountPercent}% OFF`}
                               </span>
                             </div>
 
@@ -2702,10 +3297,15 @@ export default function ComerForaApp() {
                                 </span>
                                 <button
                                   type="button"
-                                  onClick={() => handleSelectCalendarEventForCheckin(ev)}
-                                  className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-2.5 rounded-2xl shadow-sm transition cursor-pointer"
+                                  disabled={unavailable}
+                                  onClick={() => handleSelectCalendarEventForReservation(ev)}
+                                  className="bg-[#EA1D2C] hover:bg-[#C81422] disabled:bg-zinc-300 disabled:text-zinc-500 text-white text-xs font-extrabold px-5 py-2.5 rounded-2xl shadow-sm transition cursor-pointer disabled:cursor-not-allowed"
                                 >
-                                  Reservar & Ir para o Salão
+                                  {expired
+                                    ? "Evento Encerrado"
+                                    : soldOut
+                                      ? "Vagas Esgotadas"
+                                      : "Reservar Mesa (Etapa 2/4)"}
                                 </button>
                               </div>
                             </div>
@@ -2727,20 +3327,20 @@ export default function ComerForaApp() {
                         Clube de Retorno & Boas-Vindas
                       </span>
                       <h2 className="text-lg font-extrabold text-zinc-900 mt-0.5">
-                        Convites Exclusivos dos Restaurantes para Você
+                        Convites Exclusivos dos Restaurantes Ativos
                       </h2>
                       <p className="text-xs text-zinc-500 mt-1">
-                        Campanhas de reativação e boas-vindas criadas pelos parceiros no portal refletem aqui em tempo real.
+                        Campanhas de reativação criadas pelos parceiros ativos refletem aqui em tempo real.
                       </p>
                     </div>
 
                     {winbackCampaigns.length === 0 ? (
                       <div className="bg-white p-8 rounded-3xl border border-[#E5E5E8] text-center space-y-3">
                         <p className="text-sm font-extrabold text-zinc-900">
-                          Nenhum convite de reativação publicado ainda
+                          Nenhum convite de reativação ativo no momento
                         </p>
                         <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                          Vá em <strong>Portal do Parceiro &rarr; Reativação &amp; Leads (Win-back)</strong>, dispare uma campanha para clientes inativos e ela aparecerá aqui automaticamente.
+                          Vá em <strong>Portal do Parceiro &rarr; Reativação &amp; Leads (Win-back)</strong>, simule um disparo para clientes inativos e ele aparecerá aqui automaticamente.
                         </p>
                         <button
                           type="button"
@@ -2814,23 +3414,23 @@ export default function ComerForaApp() {
                 ) : (
                   <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-3">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
-                      Guia Rápido da Experiência
+                      Jornada Completa do Cliente
                     </span>
                     <h3 className="text-base font-extrabold text-zinc-900">
-                      Explore os 4 fluxos do App do Cliente
+                      Descoberta &rarr; Reserva &rarr; Chegada &rarr; Retorno
                     </h3>
                     <ol className="text-xs text-zinc-600 space-y-2.5 list-decimal list-inside leading-relaxed">
                       <li>
-                        <strong>Modo Tempo Real (Perto de Mim):</strong> Ative o GPS ou selecione um evento gastronômico/shopping para a IA sugerir restaurantes próximos com distância exata.
+                        <strong>Modo Tempo Real (Perto de Mim):</strong> Apenas lojas com Comer Fora ativo aparecem, ranqueadas por afinidade IA, distância e fila ao vivo.
                       </li>
                       <li>
-                        <strong>Concierge &amp; Roteiros:</strong> Descreva qualquer ocasião em texto livre e veja o ranking da IA, lotação e mapa.
+                        <strong>Calendário &amp; Datas Especiais:</strong> Reserve lugares em datas futuras (datas vencidas ficam bloqueadas) e acompanhe a baixa de vagas em tempo real.
                       </li>
                       <li>
-                        <strong>Calendário &amp; Datas Especiais:</strong> Selecione datas comemorativas como <strong>Dia das Crianças</strong>, <strong>Natal</strong>, <strong>Páscoa</strong>, <strong>Festa Junina</strong>, <strong>Dia das Mães</strong>, <strong>Dia dos Pais</strong>, <strong>Namorados</strong>, <strong>Carnaval</strong> ou <strong>Halloween</strong> para ver a ambientação temática automática.
+                        <strong>Check-in Auditado no Servidor:</strong> O backend valida o teto de margem e a política anticanibalização antes de emitir o passe.
                       </li>
                       <li>
-                        <strong>Convites VIP &amp; Reativação:</strong> Resgate as campanhas de Win-back disparadas pelo restaurante.
+                        <strong>Pós-Consumo &amp; Giftback:</strong> Avaliação única libera Giftback em R$ dentro da margem segura.
                       </li>
                     </ol>
                   </section>

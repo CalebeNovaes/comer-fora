@@ -19,6 +19,13 @@ export type RealtimeHub = {
   contextHint: string;
 };
 
+export const SP_FALLBACK_HUB = {
+  label: "Feira Cultural & Gastronômica • Av. Paulista (Polo SP)",
+  neighborhood: "Bela Vista / Jardins",
+  lat: -23.5614,
+  lng: -46.6559,
+};
+
 export const REALTIME_HUBS: RealtimeHub[] = [
   {
     id: "hub-ibirapuera",
@@ -203,24 +210,25 @@ export function formatTravelEstimate(distanceKm: number): string {
   return `${distanceKm.toFixed(1)} km • ~${driveMin} min de carro`;
 }
 
+// Avalia apenas check-ins dos últimos 60 minutos (evita que o status trave em "moderado" após testes).
 export function getSalonQueueStatus(params: {
   restaurantId: string;
   hasActiveCampaign: boolean;
   maxIdlePercent: number;
-  liveCheckinsCount: number;
+  recentCheckinsCount60m: number;
 }) {
+  if (params.recentCheckinsCount60m >= 4) {
+    return {
+      isFree: false,
+      label: "Movimento moderado • ~10 min",
+      sublabel: `${params.recentCheckinsCount60m} check-ins na última hora • Reserva garante prioridade`,
+    };
+  }
   if (params.maxIdlePercent >= 50 || params.hasActiveCampaign) {
     return {
       isFree: true,
       label: "Salão livre • Sem fila agora",
-      sublabel: `${Math.max(45, params.maxIdlePercent)}% de mesas disponíveis neste horário`,
-    };
-  }
-  if (params.liveCheckinsCount >= 4) {
-    return {
-      isFree: false,
-      label: "Movimento moderado • ~10 min",
-      sublabel: "Check-in antecipado garante prioridade na mesa",
+      sublabel: `${Math.max(45, params.maxIdlePercent)}% de mesas disponíveis nesta janela`,
     };
   }
   return {

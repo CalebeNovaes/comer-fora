@@ -1,3 +1,5 @@
+import { approveDiscount, type Rules } from "./guardrails";
+
 export type SeasonId =
   | "default"
   | "dezembro"
@@ -33,7 +35,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   dezembro: {
     id: "dezembro",
     label: "Natal & Confraternizações",
-    monthLabel: "Natal (Dez)",
+    monthLabel: "Dezembro 2026",
     badge: "Especial Fim de Ano",
     heroGradient: "from-[#0F2942] via-[#1E3A5F] to-[#991B1B]",
     accentHex: "#DC2626",
@@ -42,7 +44,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   criancas: {
     id: "criancas",
     label: "Dia das Crianças",
-    monthLabel: "Dia das Crianças",
+    monthLabel: "Outubro",
     badge: "Especial Dia das Crianças",
     heroGradient: "from-[#0284C7] via-[#7C3AED] to-[#F59E0B]",
     accentHex: "#0284C7",
@@ -51,7 +53,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   pascoa: {
     id: "pascoa",
     label: "Páscoa em Família",
-    monthLabel: "Páscoa",
+    monthLabel: "Março / Abril",
     badge: "Especial de Páscoa",
     heroGradient: "from-[#581C87] via-[#7E22CE] to-[#B45309]",
     accentHex: "#7E22CE",
@@ -60,7 +62,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   maes: {
     id: "maes",
     label: "Dia das Mães em Família",
-    monthLabel: "Dia das Mães",
+    monthLabel: "Maio",
     badge: "Especial Dia das Mães",
     heroGradient: "from-[#881337] via-[#BE123C] to-[#E11D48]",
     accentHex: "#E11D48",
@@ -69,7 +71,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   namorados: {
     id: "namorados",
     label: "Dia dos Namorados",
-    monthLabel: "Dia dos Namorados",
+    monthLabel: "Junho",
     badge: "Noite Romântica",
     heroGradient: "from-[#4C0519] via-[#9F1239] to-[#BE123C]",
     accentHex: "#FB7185",
@@ -78,7 +80,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   junina: {
     id: "junina",
     label: "Festa Junina & Arraiá",
-    monthLabel: "Festa Junina",
+    monthLabel: "Junho / Julho",
     badge: "Especial Arraiá",
     heroGradient: "from-[#B45309] via-[#D97706] to-[#15803D]",
     accentHex: "#D97706",
@@ -87,7 +89,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   pais: {
     id: "pais",
     label: "Dia dos Pais",
-    monthLabel: "Dia dos Pais",
+    monthLabel: "Agosto",
     badge: "Especial Dia dos Pais",
     heroGradient: "from-[#18181B] via-[#27272A] to-[#92400E]",
     accentHex: "#D97706",
@@ -96,7 +98,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   carnaval: {
     id: "carnaval",
     label: "Carnaval & Esquenta",
-    monthLabel: "Carnaval",
+    monthLabel: "Fevereiro",
     badge: "Especial Carnaval",
     heroGradient: "from-[#6D28D9] via-[#DB2777] to-[#EA580C]",
     accentHex: "#F59E0B",
@@ -105,7 +107,7 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
   halloween: {
     id: "halloween",
     label: "Halloween Temático",
-    monthLabel: "Halloween",
+    monthLabel: "Outubro",
     badge: "Noite de Halloween",
     heroGradient: "from-[#18181B] via-[#3B0764] to-[#C2410C]",
     accentHex: "#EA580C",
@@ -115,18 +117,19 @@ export const SEASONS: Record<SeasonId, SeasonConfig> = {
 
 export const SEASON_LIST: SeasonId[] = [
   "dezembro",
-  "criancas",
+  "carnaval",
   "pascoa",
   "maes",
   "namorados",
   "junina",
   "pais",
-  "carnaval",
+  "criancas",
   "halloween",
 ];
 
 export type CalendarEventItem = {
   id: string;
+  dateISO: string;
   dateLabel: string;
   seasonId: SeasonId;
   title: string;
@@ -139,13 +142,15 @@ export type CalendarEventItem = {
   isPartnerPublished?: boolean;
 };
 
+// Todos os descontos respeitam 100% o teto de margem de cada loja (ex.: Burger do Fogo <= 20%, Bistrô do Sol <= 20%)
 export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
   {
     id: "ev-natal-forno",
-    dateLabel: "18 Dez • Quinta (20h00)",
+    dateISO: "2026-12-18",
+    dateLabel: "18 Dez 2026 • Sexta (20h00)",
     seasonId: "dezembro",
     title: "Confraternização de Fim de Ano & Amigo Secreto",
-    restaurantId: "rest-forno-brasa",
+    restaurantId: "rest-forno",
     restaurantName: "Forno & Brasa",
     description:
       "Menu completo na brasa com entradas compartilhadas, cortes nobres e sobremesa natalina para equipes e amigos.",
@@ -154,37 +159,40 @@ export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
     discountPercent: 20,
   },
   {
-    id: "ev-criancas-burger",
-    dateLabel: "12 Out • Dia das Crianças (12h00–17h00)",
-    seasonId: "criancas",
-    title: "Festival Kids: Mini Smash + Milkshake & Oficina de Colorir",
-    restaurantId: "rest-burger-fogo",
-    restaurantName: "Burger do Fogo",
+    id: "ev-natal-bistro",
+    dateISO: "2026-12-22",
+    dateLabel: "22 Dez 2026 • Terça (19h30)",
+    seasonId: "dezembro",
+    title: "Encontro de Natal & Menu Degustação da Equipe",
+    restaurantId: "rest-bistro",
+    restaurantName: "Bistrô do Sol",
     description:
-      "Combo infantil com mini burger artesanal, batata sorrisinho, milkshake e kit de desenho na mesa.",
-    decorHighlight: "Balões coloridos nas cadeiras, balcão de algodão-doce e monitoria recreativa.",
-    availableSpots: 30,
-    discountPercent: 25,
-  },
-  {
-    id: "ev-criancas-cantina",
-    dateLabel: "12 Out • Dia das Crianças (12h30–16h00)",
-    seasonId: "criancas",
-    title: "Pequeno Chef Italiano: Monte sua Própria Pizza",
-    restaurantId: "rest-cantina-lia",
-    restaurantName: "Cantina da Lia",
-    description:
-      "As crianças escolhem os ingredientes da mini pizza com avental personalizado enquanto os pais aproveitam o almoço.",
-    decorHighlight: "Mesa temática lúdica, chapéu de chef infantil e gelato cortesia.",
+      "Menu fechado em 3 tempos com entrada compartilhada, prato autoral e sobremesa festiva para grupos.",
+    decorHighlight: "Iluminação quente de fim de ano e mesa reservada para confraternização.",
     availableSpots: 18,
     discountPercent: 20,
   },
   {
+    id: "ev-carnaval-burger",
+    dateISO: "2027-02-06",
+    dateLabel: "06 Fev 2027 • Sábado de Carnaval (13h00–22h00)",
+    seasonId: "carnaval",
+    title: "Recarga Pós-Bloco: Double Smash + Soda Italiana",
+    restaurantId: "rest-burger",
+    restaurantName: "Burger do Fogo",
+    description:
+      "Atendimento expresso no salão com ar-condicionado, água gelada grátis e combo energético pós-folia.",
+    decorHighlight: "Playlist de marchinhas e axé com decoração tropical vibrante.",
+    availableSpots: 35,
+    discountPercent: 20, // Respeita o teto de 20% do Burger do Fogo
+  },
+  {
     id: "ev-pascoa-cantina",
-    dateLabel: "Domingo de Páscoa • Almoço (12h00–16h00)",
+    dateISO: "2027-03-28",
+    dateLabel: "28 Mar 2027 • Domingo de Páscoa (12h00–16h00)",
     seasonId: "pascoa",
     title: "Almoço de Páscoa: Ravioli de Bacalhau & Cascata de Chocolate",
-    restaurantId: "rest-cantina-lia",
+    restaurantId: "rest-cantina",
     restaurantName: "Cantina da Lia",
     description:
       "Menu especial de Páscoa para reunir a família com massas artesanais, pescados frescos e ovo recheado de sobremesa.",
@@ -194,10 +202,11 @@ export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
   },
   {
     id: "ev-maes-bistro",
-    dateLabel: "2º Domingo de Maio • Almoço Especial",
+    dateISO: "2027-05-09",
+    dateLabel: "09 Mai 2027 • Domingo • Dia das Mães",
     seasonId: "maes",
     title: "Almoço de Dia das Mães com Menu Autoral & Rosas",
-    restaurantId: "rest-bistro-sol",
+    restaurantId: "rest-bistro",
     restaurantName: "Bistrô do Sol",
     description:
       "Pratos brasileiros contemporâneos servidos com entrada compartilhada e sobremesa especial para todas as mães.",
@@ -207,10 +216,11 @@ export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
   },
   {
     id: "ev-namorados-sushi",
-    dateLabel: "12 Jun • Jantar Romântico (20h00–23h30)",
+    dateISO: "2027-06-12",
+    dateLabel: "12 Jun 2027 • Sábado • Dia dos Namorados (20h00)",
     seasonId: "namorados",
     title: "Omakase a Dois à Luz de Velas",
-    restaurantId: "rest-sushi-kai",
+    restaurantId: "rest-sushi",
     restaurantName: "Sushi Kai",
     description:
       "Sequência degustação de 14 tempos para casais com combinados especiais do sushiman e sobremesa de matcha.",
@@ -220,23 +230,25 @@ export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
   },
   {
     id: "ev-junina-bistro",
-    dateLabel: "24 Jun • Arraiá Gastronômico (18h30–23h00)",
+    dateISO: "2027-06-24",
+    dateLabel: "24 Jun 2027 • Quinta • Arraiá Gastronômico (18h30)",
     seasonId: "junina",
     title: "Arraiá do Bistrô: Baião Cremoso, Milho na Brasa & Curau",
-    restaurantId: "rest-bistro-sol",
+    restaurantId: "rest-bistro",
     restaurantName: "Bistrô do Sol",
     description:
       "Releitura gourmet dos clássicos de São João com música acústica e festival de doces juninos.",
     decorHighlight: "Salão decorado com bandeirinhas coloridas, chapéus de palha e correio elegante.",
     availableSpots: 28,
-    discountPercent: 22,
+    discountPercent: 20, // Respeita o teto de 20% do Bistrô do Sol
   },
   {
     id: "ev-pais-forno",
-    dateLabel: "2º Domingo de Agosto • Almoço (12h00–16h30)",
+    dateISO: "2027-08-08",
+    dateLabel: "08 Ago 2027 • Domingo • Dia dos Pais (12h00)",
     seasonId: "pais",
     title: "Festival Parrilla de Dia dos Pais + Chope Cortesia",
-    restaurantId: "rest-forno-brasa",
+    restaurantId: "rest-forno",
     restaurantName: "Forno & Brasa",
     description:
       "Tábua especial de ancho, chorizo e costela defumada por 8 horas com acompanhamentos à vontade.",
@@ -245,24 +257,12 @@ export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
     discountPercent: 20,
   },
   {
-    id: "ev-carnaval-burger",
-    dateLabel: "Sábado de Carnaval • 13h00–22h00",
-    seasonId: "carnaval",
-    title: "Recarga Pós-Bloco: Double Smash + Soda Italiana",
-    restaurantId: "rest-burger-fogo",
-    restaurantName: "Burger do Fogo",
-    description:
-      "Atendimento expresso no salão com ar-condicionado, água gelada grátis e combo energético pós-folia.",
-    decorHighlight: "Playlist de marchinhas e axé com decoração tropical vibrante.",
-    availableSpots: 35,
-    discountPercent: 25,
-  },
-  {
     id: "ev-halloween-sushi",
-    dateLabel: "31 Out • Noite de Halloween (19h30–00h00)",
+    dateISO: "2027-10-31",
+    dateLabel: "31 Out 2027 • Domingo • Noite de Halloween (19h30)",
     seasonId: "halloween",
     title: "Noite Sombria: Uramaki Black & Drinks com Gelo Seco",
-    restaurantId: "rest-sushi-kai",
+    restaurantId: "rest-sushi",
     restaurantName: "Sushi Kai",
     description:
       "Rolls especiais com arroz negro, salmão maçaricado e coquetéis autorais fumegantes.",
@@ -270,7 +270,39 @@ export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
     availableSpots: 16,
     discountPercent: 20,
   },
+  {
+    id: "ev-criancas-burger-2026",
+    dateISO: "2026-10-12",
+    dateLabel: "12 Out 2026 • Segunda • Dia das Crianças",
+    seasonId: "criancas",
+    title: "Festival Kids: Mini Smash + Milkshake & Oficina de Colorir",
+    restaurantId: "rest-burger",
+    restaurantName: "Burger do Fogo",
+    description:
+      "Combo infantil com mini burger artesanal, batata sorrisinho, milkshake e kit de desenho na mesa.",
+    decorHighlight: "Balões coloridos nas cadeiras, balcão de algodão-doce e monitoria recreativa.",
+    availableSpots: 0,
+    discountPercent: 20, // Respeita o teto de 20% do Burger do Fogo
+  },
 ];
+
+export function isEventPast(dateISO: string, referenceDate = new Date()): boolean {
+  if (!dateISO || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return false;
+  const todayISO = referenceDate.toISOString().slice(0, 10);
+  return dateISO < todayISO;
+}
+
+export function applyCalendarGuardrail(
+  event: CalendarEventItem,
+  rules?: Rules
+): CalendarEventItem {
+  if (!rules) return event;
+  const decision = approveDiscount(event.discountPercent, rules);
+  return {
+    ...event,
+    discountPercent: decision.approved,
+  };
+}
 
 export type WinbackCohort = {
   id: string;
@@ -287,7 +319,7 @@ export const WINBACK_COHORTS: WinbackCohort[] = [
     name: "Clientes do Delivery sem pedir há +45 dias",
     type: "Reativação Presencial",
     audienceSize: 340,
-    recommendedChannel: "Push iFood + WhatsApp Opt-in",
+    recommendedChannel: "Simulação CRM (Push iFood + WhatsApp Opt-in)",
     defaultHook:
       "Sentimos sua falta! Venha conhecer nosso salão esta semana com benefício exclusivo na mesa.",
   },
@@ -296,7 +328,7 @@ export const WINBACK_COHORTS: WinbackCohort[] = [
     name: "Leads corporativos e moradores a até 1,5 km",
     type: "Descoberta Local",
     audienceSize: 520,
-    recommendedChannel: "Geofencing Comer Fora",
+    recommendedChannel: "Simulação Geofencing Comer Fora",
     defaultHook:
       "Você está pertinho da nossa loja! Garanta seu passe no salão sem fila e ganhe Giftback.",
   },
@@ -305,7 +337,7 @@ export const WINBACK_COHORTS: WinbackCohort[] = [
     name: "Clientes que avaliaram 5★ nos últimos 90 dias",
     type: "Fidelidade VIP",
     audienceSize: 115,
-    recommendedChannel: "Convite VIP Clube Comer Fora",
+    recommendedChannel: "Simulação Clube VIP Comer Fora",
     defaultHook:
       "Como cliente VIP 5 estrelas, liberamos uma condição especial para você trazer acompanhantes.",
   },
@@ -335,19 +367,45 @@ export function generatePartnerPlaybook({
   };
 }
 
-export function parseCampaignMeta(campaign: { title: string }): {
+export function parseCampaignMeta(campaign: {
+  title: string;
+  kind?: string | null;
+  season_id?: string | null;
+  max_spots?: number | null;
+  event_date_label?: string | null;
+}): {
   kind: "idle" | "event" | "winback";
   seasonId: SeasonId;
   cleanTitle: string;
+  maxSpots: number;
+  dateLabel: string;
 } {
+  const explicitKind = campaign.kind;
+  const rawSeason = (campaign.season_id || "").toLowerCase() as SeasonId;
+  const validSeason: SeasonId = SEASONS[rawSeason] ? rawSeason : "dezembro";
+
+  if (explicitKind === "event" || explicitKind === "winback" || explicitKind === "idle") {
+    return {
+      kind: explicitKind,
+      seasonId: explicitKind === "event" ? validSeason : "default",
+      cleanTitle: campaign.title.replace(/^\[(EVENTO:[a-z]+|WINBACK)\]\s*/i, ""),
+      maxSpots: Number(campaign.max_spots) > 0 ? Number(campaign.max_spots) : 20,
+      dateLabel:
+        campaign.event_date_label || `${SEASONS[validSeason].monthLabel} • Reserva Aberta`,
+    };
+  }
+
+  // Retrocompatibilidade com registros antigos
   const eventMatch = campaign.title.match(/^\[EVENTO:([a-z]+)\]\s*(.*)$/i);
   if (eventMatch) {
-    const rawSeason = eventMatch[1].toLowerCase() as SeasonId;
-    const seasonId = SEASONS[rawSeason] ? rawSeason : "dezembro";
+    const parsedSeason = eventMatch[1].toLowerCase() as SeasonId;
+    const seasonId = SEASONS[parsedSeason] ? parsedSeason : "dezembro";
     return {
       kind: "event",
       seasonId,
       cleanTitle: eventMatch[2] || campaign.title,
+      maxSpots: Number(campaign.max_spots) > 0 ? Number(campaign.max_spots) : 20,
+      dateLabel: campaign.event_date_label || `${SEASONS[seasonId].monthLabel} • Reserva Aberta`,
     };
   }
 
@@ -357,6 +415,8 @@ export function parseCampaignMeta(campaign: { title: string }): {
       kind: "winback",
       seasonId: "default",
       cleanTitle: winbackMatch[1] || campaign.title,
+      maxSpots: 20,
+      dateLabel: "Convite Ativo",
     };
   }
 
@@ -364,5 +424,7 @@ export function parseCampaignMeta(campaign: { title: string }): {
     kind: "idle",
     seasonId: "default",
     cleanTitle: campaign.title,
+    maxSpots: 20,
+    dateLabel: "Horário Ocioso",
   };
 }

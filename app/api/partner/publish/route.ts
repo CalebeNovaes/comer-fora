@@ -19,23 +19,60 @@ export async function POST(req: Request) {
   const requested = Number(b.requested_discount);
   const decision = approveDiscount(requested, rules);
 
-  const source = b.source === "fallback" ? "fallback" : b.source === "manual" ? "manual" : "ai";
+  const validSources = ["ai", "cache", "fallback", "manual", "ai-seasonal-planner", "ai-winback-crm"];
+  const source = validSources.includes(b.source) ? b.source : "ai";
+  const kind = b.kind === "event" || b.kind === "winback" ? b.kind : "idle";
+  const seasonId = b.season_id ? String(b.season_id) : "default";
+  const maxSpots = b.max_spots ? Math.min(100, Math.max(2, Number(b.max_spots))) : null;
+  const eventDateLabel = b.event_date_label ? String(b.event_date_label).slice(0, 80) : null;
+  const cleanTitle = String(b.title).replace(/^\[(EVENTO:[a-z]+|WINBACK)\]\s*/i, "").slice(0, 80);
 
-  const { data, error } = await supa
+  const basePayload = {
+    restaurant_id: r.id,
+    title: cleanTitle,
+    description: String(b.description ?? "").slice(0, 260),
+    slot_id: b.slot_id ?? null,
+    discount_percent: decision.approved,
+    ai_discount_percent: Number.isFinite(requested) ? requested : null,
+    guardrail_applied: decision.applied,
+    source,
+    status: "active",
+  };
+
+  // Tenta inserir com colunas estruturadas (kind, season_id, max_spots, event_date_label)
+  let { data, error } = await supa
     .from("campaigns")
     .insert({
-      restaurant_id: r.id,
-      title: String(b.title).slice(0, 80),
-      description: String(b.description ?? "").slice(0, 240),
-      slot_id: b.slot_id ?? null,
-      discount_percent: decision.approved,
-      ai_discount_percent: Number.isFinite(requested) ? requested : null,
-      guardrail_applied: decision.applied,
-      source,
-      status: "active",
+      ...basePayload,
+      kind,
+      season_id: seasonId,
+      max_spots: maxSpots,
+      event_date_label: eventDateLabel,
     })
     .select()
     .single();
+
+  // Retrocompatibilidade caso a migration SQL ainda não tenha sido executada
+  if (error && (error.code === "42703" || error.message.includes("column"))) {
+    const legacyTitle =
+      kind === "event"
+        ? `[EVENTO:${seasonId}] ${cleanTitle}`
+        : kind === "winback"
+          ? `[WINBACK] ${cleanTitle}`
+          : cleanTitle;
+
+    const retry = await supa
+      .from("campaigns")
+      .insert({
+        ...basePayload,
+        title: legacyTitle.slice(0, 80),
+      })
+      .select()
+      .single();
+
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json({ campaign: data, guardrail: decision });

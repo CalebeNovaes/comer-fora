@@ -31,10 +31,31 @@ export async function POST(req: Request) {
   if (!checkinId) return Response.json({ error: "checkin_id obrigatório" }, { status: 400 });
 
   const supa = db();
+
+  // Idempotência: impede crédito duplicado de Giftback no mesmo check-in
+  const { data: existingFeedback } = await supa
+    .from("feedbacks")
+    .select("*")
+    .eq("checkin_id", checkinId)
+    .maybeSingle();
+
   const { data: checkin } = await supa.from("checkins").select("*").eq("id", checkinId).single();
   if (!checkin) return Response.json({ error: "check-in não encontrado" }, { status: 404 });
 
-  const { data: restaurant } = await supa.from("restaurants").select("*").eq("id", checkin.restaurant_id).single();
+  if (existingFeedback) {
+    return Response.json({
+      feedback: existingFeedback,
+      giftback_cents: Number(checkin.giftback_cents ?? 0),
+      ai_source: existingFeedback.source,
+      already_submitted: true,
+    });
+  }
+
+  const { data: restaurant } = await supa
+    .from("restaurants")
+    .select("*")
+    .eq("id", checkin.restaurant_id)
+    .single();
   if (!restaurant) return Response.json({ error: "restaurante não encontrado" }, { status: 404 });
 
   const rules = {
@@ -86,5 +107,6 @@ export async function POST(req: Request) {
   return Response.json({
     feedback,
     giftback_cents: gbCents,
+    ai_source: source,
   });
 }
