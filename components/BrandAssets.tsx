@@ -21,42 +21,41 @@ export function IFoodTopLogo() {
 
   return (
     <svg
-      viewBox="0 0 164 68"
+      viewBox="0 0 148 76"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className="h-10 sm:h-11 w-auto"
+      className="h-10 sm:h-12 w-auto"
       aria-label="iFood"
     >
-      <rect x="0" y="6" width="54" height="54" rx="16" fill="#EA1D2C" />
+      <text
+        x="4"
+        y="46"
+        fill="#EA1D2C"
+        fontFamily="var(--font-jakarta), system-ui, -apple-system, sans-serif"
+        fontWeight="900"
+        fontSize="46"
+        letterSpacing="-2.2"
+      >
+        iFood
+      </text>
       <path
-        d="M12 37C20 45 34 45 42 36"
-        stroke="#FFFFFF"
-        strokeWidth="4.2"
+        d="M18 54C39 68 82 68 108 52"
+        stroke="#EA1D2C"
+        strokeWidth="5.8"
         strokeLinecap="round"
       />
       <path
-        d="M37 33L43.5 35.5L40.5 42"
-        stroke="#FFFFFF"
-        strokeWidth="4.2"
+        d="M98 48L111 51L105 63"
+        stroke="#EA1D2C"
+        strokeWidth="5.8"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="20" cy="23" r="3.2" fill="#FFFFFF" />
-      <circle cx="34" cy="23" r="3.2" fill="#FFFFFF" />
-      <text
-        x="62"
-        y="43"
-        fill="#EA1D2C"
-        fontFamily="var(--font-jakarta), system-ui, sans-serif"
-        fontWeight="900"
-        fontSize="38"
-        letterSpacing="-1.8"
-      >
-        ifood
-      </text>
     </svg>
   );
 }
+
+type BrandCategory = "bistro" | "burger" | "pasta" | "oven" | "japanese" | "healthy";
 
 type BrandTheme = {
   bgGradient: string;
@@ -64,78 +63,89 @@ type BrandTheme = {
   accent: string;
   secondary: string;
   tag: string;
-  monogram: string;
-  category: "burger" | "pasta" | "japanese" | "grill" | "healthy" | "cafe";
+  category: BrandCategory;
 };
 
-function resolveTheme(id: string, name: string, cuisine: string): BrandTheme {
-  const key = `${id} ${name} ${cuisine}`.toLowerCase();
-
-  if (key.includes("burger") || key.includes("fogo") || key.includes("smash") || key.includes("hamb")) {
-    return {
-      bgGradient: "from-[#1F120E] via-[#4A1C11] to-[#EA1D2C]",
-      badgeBg: "#23110D",
-      accent: "#FF6B2C",
-      secondary: "#FFD166",
-      tag: "Smash & Brasa",
-      monogram: "BF",
-      category: "burger",
-    };
-  }
-  if (key.includes("cantina") || key.includes("ital") || key.includes("pasta") || key.includes("massa") || key.includes("pizza")) {
-    return {
-      bgGradient: "from-[#132A1C] via-[#1E462E] to-[#B91C1C]",
-      badgeBg: "#142B1E",
-      accent: "#22C55E",
-      secondary: "#FDE047",
-      tag: "Massas & Forno",
-      monogram: "CI",
-      category: "pasta",
-    };
-  }
-  if (key.includes("japa") || key.includes("sushi") || key.includes("poke") || key.includes("orient") || key.includes("tokyo") || key.includes("temaki")) {
-    return {
-      bgGradient: "from-[#0F172A] via-[#1E1B4B] to-[#E11D48]",
-      badgeBg: "#111827",
-      accent: "#FB7185",
-      secondary: "#38BDF8",
-      tag: "Cozinha Oriental",
-      monogram: "JP",
-      category: "japanese",
-    };
-  }
-  if (key.includes("grill") || key.includes("churras") || key.includes("steak") || key.includes("carne") || key.includes("brasa")) {
-    return {
-      bgGradient: "from-[#1C1917] via-[#442318] to-[#B45309]",
-      badgeBg: "#1C1917",
-      accent: "#F59E0B",
-      secondary: "#FCA5A5",
-      tag: "Cortes Nobres",
-      monogram: "GR",
-      category: "grill",
-    };
-  }
-  if (key.includes("caf") || key.includes("doce") || key.includes("padaria") || key.includes("bistr")) {
-    return {
-      bgGradient: "from-[#2E1A12] via-[#5C3324] to-[#D97706]",
-      badgeBg: "#2A1810",
-      accent: "#FBBF24",
-      secondary: "#FDE68A",
-      tag: "Café & Bistrô",
-      monogram: "CF",
-      category: "cafe",
-    };
-  }
-
-  return {
+const THEMES: Record<BrandCategory, BrandTheme> = {
+  bistro: {
+    bgGradient: "from-[#29170E] via-[#593118] to-[#D97706]",
+    badgeBg: "#24140C",
+    accent: "#F59E0B",
+    secondary: "#FEF08A",
+    tag: "Bistrô & Contemporâneo",
+    category: "bistro",
+  },
+  burger: {
+    bgGradient: "from-[#1F100D] via-[#521910] to-[#EA1D2C]",
+    badgeBg: "#1D0F0C",
+    accent: "#FF5722",
+    secondary: "#FFD166",
+    tag: "Smash & Burger",
+    category: "burger",
+  },
+  pasta: {
+    bgGradient: "from-[#0E291B] via-[#174A2E] to-[#15803D]",
+    badgeBg: "#0F291B",
+    accent: "#22C55E",
+    secondary: "#FDE047",
+    tag: "Cantina & Massas",
+    category: "pasta",
+  },
+  oven: {
+    bgGradient: "from-[#290F14] via-[#6B1822] to-[#DC2626]",
+    badgeBg: "#260E12",
+    accent: "#FB923C",
+    secondary: "#FBBF24",
+    tag: "Forno & Brasa",
+    category: "oven",
+  },
+  japanese: {
+    bgGradient: "from-[#0F172A] via-[#1E1B4B] to-[#E11D48]",
+    badgeBg: "#0F172A",
+    accent: "#FB7185",
+    secondary: "#38BDF8",
+    tag: "Cozinha Japonesa",
+    category: "japanese",
+  },
+  healthy: {
     bgGradient: "from-[#064E3B] via-[#047857] to-[#10B981]",
     badgeBg: "#063729",
     accent: "#34D399",
     secondary: "#FEF08A",
     tag: "Frescos & Bowls",
-    monogram: name.slice(0, 2).toUpperCase(),
     category: "healthy",
-  };
+  },
+};
+
+function resolveTheme(id: string, name: string, cuisine: string): BrandTheme {
+  const n = `${id} ${name}`.toLowerCase();
+  const c = cuisine.toLowerCase();
+
+  if (n.includes("forno") || n.includes("brasa") || n.includes("pizza") || n.includes("grill") || n.includes("steak")) {
+    return THEMES.oven;
+  }
+  if (n.includes("cantina") || n.includes("lia") || n.includes("trattoria") || n.includes("pasta") || n.includes("massa")) {
+    return THEMES.pasta;
+  }
+  if (n.includes("bistr") || n.includes("sol") || n.includes("caf")) {
+    return THEMES.bistro;
+  }
+  if (n.includes("burger") || n.includes("fogo") || n.includes("smash") || n.includes("hamb")) {
+    return THEMES.burger;
+  }
+  if (n.includes("sushi") || n.includes("kai") || n.includes("japa") || n.includes("poke") || n.includes("tokyo")) {
+    return THEMES.japanese;
+  }
+
+  if (c.includes("japon") || c.includes("orient")) return THEMES.japanese;
+  if (c.includes("hamb") || c.includes("burger")) return THEMES.burger;
+  if (c.includes("pizza") || c.includes("churras") || c.includes("grelh")) return THEMES.oven;
+  if (c.includes("ital") || c.includes("massa")) return THEMES.pasta;
+  if (c.includes("bistr") || c.includes("contemp")) return THEMES.bistro;
+
+  const keys: BrandCategory[] = ["bistro", "burger", "pasta", "oven", "japanese", "healthy"];
+  const hash = Array.from(`${id}:${name}`).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  return THEMES[keys[hash % keys.length]];
 }
 
 export function RestaurantLogo({
@@ -167,6 +177,17 @@ export function RestaurantLogo({
         <circle cx="52" cy="12" r="18" fill={theme.accent} fillOpacity="0.22" />
         <circle cx="12" cy="54" r="14" fill={theme.secondary} fillOpacity="0.14" />
 
+        {theme.category === "bistro" && (
+          <g>
+            <circle cx="32" cy="27" r="9" fill={theme.accent} />
+            <line x1="32" y1="11" x2="32" y2="15" stroke={theme.secondary} strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="20" y1="16" x2="23" y2="19" stroke={theme.secondary} strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="44" y1="16" x2="41" y2="19" stroke={theme.secondary} strokeWidth="2.5" strokeLinecap="round" />
+            <path d="M15 39C15 31 22.5 27 32 27C41.5 27 49 31 49 39H15Z" fill="#FFFFFF" />
+            <rect x="13" y="42" width="38" height="4" rx="2" fill={theme.secondary} />
+          </g>
+        )}
+
         {theme.category === "burger" && (
           <g>
             <path d="M16 26C16 19 23 15 32 15C41 15 48 19 48 26H16Z" fill={theme.secondary} />
@@ -178,42 +199,37 @@ export function RestaurantLogo({
 
         {theme.category === "pasta" && (
           <g>
-            <path d="M14 34C14 44 22 49 32 49C42 49 50 44 50 34H14Z" fill="#FFFFFF" />
-            <path d="M18 31C21 23 43 23 46 31" stroke={theme.secondary} strokeWidth="4" strokeLinecap="round" />
-            <circle cx="32" cy="27" r="4" fill="#EF4444" />
-            <path d="M26 17C26 14 28 13 28 11" stroke={theme.accent} strokeWidth="2.2" strokeLinecap="round" />
-            <path d="M36 17C36 14 38 13 38 11" stroke={theme.accent} strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M14 35C14 44.5 22 49 32 49C42 49 50 44.5 50 35H14Z" fill="#FFFFFF" />
+            <path d="M18 32C22 24 42 24 46 32" stroke={theme.secondary} strokeWidth="3.8" strokeLinecap="round" />
+            <circle cx="32" cy="28" r="3.8" fill="#EF4444" />
+            <path d="M32 24C35 19 41 19 42 23C38 25 35 25 32 24Z" fill={theme.accent} />
+            <line x1="23" y1="14" x2="23" y2="25" stroke="#E2E8F0" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        )}
+
+        {theme.category === "oven" && (
+          <g>
+            <path
+              d="M15 47V31C15 21.5 22.5 15 32 15C41.5 15 49 21.5 49 31V47H15Z"
+              stroke={theme.secondary}
+              strokeWidth="3.5"
+              fill="#FFFFFF"
+              fillOpacity="0.1"
+            />
+            <path
+              d="M32 23C35 28 40 31 40 37C40 42 36.5 45 32 45C27.5 45 24 42 24 37C24 32 28 29 29.5 26C30.2 28 31.2 28.5 31.8 26.5C32.2 25 31.8 24 32 23Z"
+              fill={theme.accent}
+            />
+            <circle cx="32" cy="39" r="3.5" fill={theme.secondary} />
           </g>
         )}
 
         {theme.category === "japanese" && (
           <g>
-            <rect x="15" y="21" width="34" height="22" rx="11" fill="#FFFFFF" />
-            <rect x="27" y="21" width="10" height="22" fill="#1E293B" />
+            <rect x="15" y="22" width="34" height="21" rx="10.5" fill="#FFFFFF" />
+            <rect x="27" y="22" width="10" height="21" fill="#1E293B" />
             <ellipse cx="32" cy="24" rx="11" ry="4.5" fill={theme.accent} />
             <line x1="13" y1="15" x2="51" y2="12" stroke={theme.secondary} strokeWidth="2.5" strokeLinecap="round" />
-          </g>
-        )}
-
-        {theme.category === "grill" && (
-          <g>
-            <path
-              d="M32 13C36 20 44 24 44 34C44 42 38.5 49 32 49C25.5 49 20 42 20 34C20 27 25 23 27 19C28 22 30 23 31 20C32 17 31 15 32 13Z"
-              fill={theme.accent}
-            />
-            <path
-              d="M32 27C34 31 37 33 37 38C37 42 34.8 45 32 45C29.2 45 27 42 27 38C27 34 30 32 32 27Z"
-              fill={theme.secondary}
-            />
-          </g>
-        )}
-
-        {theme.category === "cafe" && (
-          <g>
-            <path d="M18 25H42V36C42 42.5 37 47 30 47C23 47 18 42.5 18 36V25Z" fill="#FFFFFF" />
-            <path d="M42 28H46C48.5 28 50 30 50 32.5C50 35 48.5 37 46 37H42" stroke="#FFFFFF" strokeWidth="3" />
-            <path d="M25 18C25 15 27 14 27 12" stroke={theme.accent} strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M33 18C33 15 35 14 35 12" stroke={theme.accent} strokeWidth="2.4" strokeLinecap="round" />
           </g>
         )}
 
@@ -256,7 +272,7 @@ export function RestaurantStorefrontHeader({
       <div className="relative z-10 flex items-center gap-3 min-w-0">
         <RestaurantLogo id={id} name={name} cuisine={cuisine} size="sm" />
         <div className="min-w-0">
-          <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-white/80 bg-black/25 px-2 py-0.5 rounded-full">
+          <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-white/85 bg-black/25 px-2 py-0.5 rounded-full">
             {theme.tag}
           </span>
           <h4 className="text-white font-extrabold text-sm sm:text-base truncate mt-0.5">{name}</h4>
