@@ -228,6 +228,7 @@ export default function ComerForaApp() {
 
   // Salon Check-in & Feedback state
   const [activeRec, setActiveRec] = useState<Recommendation | null>(null);
+  const [activeCardKey, setActiveCardKey] = useState<string | null>(null);
   const [partySize, setPartySize] = useState(2);
   const [phone, setPhone] = useState("11987654321");
   const [phoneOptin, setPhoneOptin] = useState(true);
@@ -372,7 +373,6 @@ export default function ComerForaApp() {
     (item) => item.meta.kind === "winback" && item.restaurant
   );
 
-  // Sorted restaurants by distance from current realtime coordinates
   const nearestRestaurants = [...restaurants]
     .map((r) => {
       const loc = getRestaurantLocation(r.id, r.name);
@@ -649,6 +649,7 @@ export default function ComerForaApp() {
     setRecommending(true);
     setError(null);
     setActiveRec(null);
+    setActiveCardKey(null);
     setLastCheckin(null);
     setLastFeedback(null);
 
@@ -713,6 +714,7 @@ export default function ComerForaApp() {
     setRecommending(true);
     setError(null);
     setActiveRec(null);
+    setActiveCardKey(null);
     setLastCheckin(null);
     setLastFeedback(null);
     try {
@@ -749,6 +751,7 @@ export default function ComerForaApp() {
       restaurants[0];
     if (!rest) return;
 
+    setActiveCardKey(`cal-${ev.id}`);
     setActiveRec({
       restaurant: rest,
       campaign: {
@@ -780,6 +783,7 @@ export default function ComerForaApp() {
     meta: { cleanTitle: string };
     restaurant: Restaurant;
   }) {
+    setActiveCardKey(`wb-${item.raw.id}`);
     setActiveRec({
       restaurant: item.restaurant,
       campaign: item.raw,
@@ -884,6 +888,250 @@ export default function ComerForaApp() {
   const currentCohort =
     WINBACK_COHORTS.find((c) => c.id === selectedCohortId) || WINBACK_COHORTS[0];
 
+  function renderSalonExperiencePanel(isInlineMobile = false) {
+    if (!activeRec || !activeRecLocation || !activeRecQueue) return null;
+
+    return (
+      <section
+        className={`bg-white rounded-3xl border-2 border-[#EA1D2C] shadow-xl overflow-hidden ${
+          isInlineMobile ? "mt-3" : "sticky top-24"
+        }`}
+      >
+        <div className="px-5 py-3.5 bg-[#111114] text-white flex items-center justify-between gap-3 border-b border-white/10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <RestaurantLogo
+              id={activeRec.restaurant.id}
+              name={activeRec.restaurant.name}
+              cuisine={activeRec.restaurant.cuisine}
+              size="sm"
+            />
+            <div className="min-w-0">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
+                Check-in no Salão
+              </p>
+              <h3 className="font-extrabold text-sm leading-tight truncate text-white">
+                {activeRec.restaurant.name}
+              </h3>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="bg-white text-zinc-950 font-extrabold text-xs px-2.5 py-1 rounded-full">
+              {activeRec.customer_discount}% OFF
+            </span>
+            {isInlineMobile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRec(null);
+                  setActiveCardKey(null);
+                }}
+                className="text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-full cursor-pointer"
+              >
+                Fechar
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div
+            className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+              activeRecQueue.isFree
+                ? "bg-emerald-50/90 border-emerald-200 text-emerald-950"
+                : "bg-amber-50/90 border-amber-200 text-amber-950"
+            }`}
+          >
+            <div>
+              <p className="text-xs font-extrabold">{activeRecQueue.label}</p>
+              <p className="text-[11px] opacity-80">{activeRecQueue.sublabel}</p>
+            </div>
+            <span
+              className={`w-3 h-3 rounded-full shrink-0 ${
+                activeRecQueue.isFree ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+              }`}
+            />
+          </div>
+
+          <GoogleMapsWidget
+            restaurantName={activeRec.restaurant.name}
+            location={activeRecLocation}
+          />
+
+          {!lastCheckin ? (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-[#111114] text-white flex items-center justify-between gap-4">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
+                    {activeRec.restaurant.checkin_mode === "totem"
+                      ? "Modo Totem / Balcão"
+                      : "Modo QR Code na Mesa"}
+                  </span>
+                  <p className="text-sm font-extrabold mt-0.5">
+                    {activeRec.restaurant.checkin_mode === "totem"
+                      ? "Retire sua senha digital sem fila"
+                      : "Escaneie na mesa para validar"}
+                  </p>
+                </div>
+                {activeRec.restaurant.checkin_mode === "qrcode" ? (
+                  <RealisticQrCode />
+                ) : (
+                  <div className="px-3.5 py-3 rounded-2xl bg-[#EA1D2C] text-white font-mono text-xs font-extrabold shadow">
+                    TOTEM
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-zinc-600 mb-1.5">
+                  Quantidade de pessoas na mesa
+                </label>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPartySize(Math.max(1, partySize - 1))}
+                    className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span className="font-extrabold text-base w-8 text-center">{partySize}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPartySize(Math.min(30, partySize + 1))}
+                    className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-2.5">
+                <label className="flex items-start gap-2.5 text-xs text-zinc-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={phoneOptin}
+                    onChange={(e) => setPhoneOptin(e.target.checked)}
+                    className="mt-0.5 accent-[#EA1D2C]"
+                  />
+                  <span>
+                    <strong>Opt-in LGPD:</strong> Vincular celular mascarado para receber Giftback em R$ após a refeição
+                  </span>
+                </label>
+
+                {phoneOptin && (
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="(11) 98765-4321"
+                    className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-white"
+                  />
+                )}
+              </div>
+
+              <button
+                onClick={handleCheckin}
+                disabled={checkingIn}
+                className="w-full bg-[#EA1D2C] hover:bg-[#C81422] text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-md transition cursor-pointer"
+              >
+                {checkingIn
+                  ? "Validando check-in no salão..."
+                  : `Confirmar Check-in (${activeRec.customer_discount}% OFF)`}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase text-emerald-800">
+                    Passe Digital Validado
+                  </span>
+                  <span className="font-mono text-xs font-extrabold bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 text-emerald-900">
+                    {lastCheckin.code}
+                  </span>
+                </div>
+                <p className="text-sm font-extrabold text-emerald-950">
+                  Benefício ativo: {lastCheckin.applied_discount}% OFF para{" "}
+                  {lastCheckin.checkin.party_size} pessoa(s)
+                </p>
+                {lastCheckin.checkin.phone_masked && (
+                  <p className="text-xs text-emerald-700">
+                    Celular protegido (LGPD): {lastCheckin.checkin.phone_masked}
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t border-zinc-100 pt-4 space-y-3">
+                <div>
+                  <h4 className="text-sm font-extrabold text-zinc-900">
+                    Como foi sua experiência no salão?
+                  </h4>
+                  <p className="text-xs text-zinc-500">
+                    Sua avaliação libera Giftback automático dentro da margem da loja.
+                  </p>
+                </div>
+
+                <div className="flex gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRating(star)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                        rating === star
+                          ? "bg-amber-400 border-amber-500 text-zinc-950 shadow-sm"
+                          : "bg-[#F7F7F8] border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+                      }`}
+                    >
+                      {star} ★
+                    </button>
+                  ))}
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Conte como foi o atendimento ou o prato..."
+                  className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-xs bg-[#F7F7F8] focus:bg-white outline-none"
+                />
+
+                <button
+                  onClick={handleFeedback}
+                  disabled={sendingFeedback}
+                  className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-extrabold py-3 rounded-2xl text-xs transition cursor-pointer"
+                >
+                  {sendingFeedback
+                    ? "Calculando Giftback..."
+                    : "Enviar Avaliação e Desbloquear Giftback"}
+                </button>
+              </div>
+
+              {lastFeedback && (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-[#EA1D2C] to-[#B9121F] text-white space-y-1.5 shadow-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-100">
+                      Carteira Giftback iFood
+                    </span>
+                    <span className="text-xs font-bold bg-white/20 px-2 py-0.5 rounded-full capitalize">
+                      {lastFeedback.feedback.sentiment}
+                    </span>
+                  </div>
+                  <p className="text-2xl font-extrabold">
+                    + R$ {(lastFeedback.giftback_cents / 100).toFixed(2)} creditados
+                  </p>
+                  <p className="text-xs text-red-100">
+                    Ação automática de CRM: {lastFeedback.feedback.action}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F7F7F8] flex flex-col items-center justify-center gap-4">
@@ -897,7 +1145,6 @@ export default function ComerForaApp() {
 
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-[#1A1A1A] pb-20 relative">
-      {/* Dynamic Seasonal Atmosphere + Corner Decorations */}
       <SeasonalAtmosphere
         seasonId={activeSeason}
         onReset={() => setActiveSeason("default")}
@@ -905,25 +1152,23 @@ export default function ComerForaApp() {
 
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E5E8] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
             <IFoodTopLogo />
-            <div className="h-7 w-[1px] bg-zinc-200 hidden sm:block" />
-            <div className="flex items-center gap-2">
-              <span className="bg-[#FFF0F1] text-[#EA1D2C] border border-[#EA1D2C]/25 text-xs font-extrabold px-3 py-1 rounded-full">
-                Comer Fora
-              </span>
-              <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                {lastAiEngineStatus}
-              </span>
-            </div>
+            <div className="h-6 w-[1px] bg-zinc-200" />
+            <span className="bg-[#FFF0F1] text-[#EA1D2C] border border-[#EA1D2C]/25 text-xs font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap">
+              Comer Fora
+            </span>
+            <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              {lastAiEngineStatus}
+            </span>
           </div>
 
-          <div className="flex items-center bg-[#EFEFF2] p-1.5 rounded-full border border-zinc-200">
+          <div className="flex items-center bg-[#EFEFF2] p-1 rounded-full border border-zinc-200">
             <button
               onClick={() => setTab("partner")}
-              className={`px-5 py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+              className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
                 tab === "partner"
                   ? "bg-[#EA1D2C] text-white shadow-md"
                   : "text-zinc-600 hover:text-zinc-950"
@@ -933,7 +1178,7 @@ export default function ComerForaApp() {
             </button>
             <button
               onClick={() => setTab("user")}
-              className={`px-5 py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+              className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
                 tab === "user"
                   ? "bg-[#EA1D2C] text-white shadow-md"
                   : "text-zinc-600 hover:text-zinc-950"
@@ -960,7 +1205,7 @@ export default function ComerForaApp() {
         {tab === "partner" ? (
           <>
             {/* Partner Hero Banner */}
-            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#16161A] via-[#261619] to-[#4A1118] text-white p-6 sm:p-8 shadow-xl border border-white/10">
+            <section className="relative overflow-hidden rounded-3xl bg-[#111114] text-white p-6 sm:p-8 shadow-xl border border-white/10">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-bold text-red-200 border border-white/10">
@@ -1027,13 +1272,13 @@ export default function ComerForaApp() {
               </div>
             </section>
 
-            {/* Storefront Selector (10 Restaurants) */}
+            {/* Storefront Selector */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
                   Lojas Integradas ({restaurants.length} endereços reais em São Paulo)
                 </h2>
-                <span className="text-xs font-semibold text-zinc-500">
+                <span className="text-xs font-semibold text-zinc-500 hidden sm:inline">
                   Selecione a unidade para gerenciar
                 </span>
               </div>
@@ -1898,7 +2143,7 @@ export default function ComerForaApp() {
             </div>
           </>
         ) : (
-          /* CONSUMER APP VIEW — REALTIME GPS + CONCIERGE + CALENDAR + WIN-BACK */
+          /* CONSUMER APP VIEW */
           <>
             {/* Dynamic Seasonal Hero Banner */}
             <section
@@ -1926,7 +2171,6 @@ export default function ComerForaApp() {
                     Use o Modo Tempo Real perto de eventos gastronômicos ou shoppings, planeje roteiros com o Concierge IA ou explore datas comemorativas temáticas.
                   </p>
 
-                  {/* Quick Theme Switcher Pills */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     <span className="text-[11px] font-bold text-white/75 mr-1">
                       Clima do site:
@@ -2069,7 +2313,7 @@ export default function ComerForaApp() {
                     </div>
 
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="text-[11px] font-bold text-zinc-500">
                           Atalhos de Eventos Gastronômicos & Shoppings em SP:
                         </span>
@@ -2115,7 +2359,6 @@ export default function ComerForaApp() {
                       />
                     </div>
 
-                    {/* Nearest Radar Preview */}
                     <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-2">
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 block">
                         Radar ao vivo ao redor de {realtimeLocationLabel}
@@ -2257,91 +2500,101 @@ export default function ComerForaApp() {
                           rec.restaurant.name
                         );
                         const queue = getQueueForRestaurant(rec.restaurant.id);
+                        const cardKey = `rec-${rec.restaurant.id}`;
+                        const isCardActive = activeCardKey === cardKey;
+
                         return (
-                          <div
-                            key={rec.restaurant.id}
-                            className={`bg-white rounded-3xl border overflow-hidden transition-all ${
-                              activeRec?.restaurant.id === rec.restaurant.id
-                                ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
-                                : "border-[#E5E5E8] shadow-sm hover:shadow-md"
-                            }`}
-                          >
-                            <RestaurantStorefrontHeader
-                              id={rec.restaurant.id}
-                              name={rec.restaurant.name}
-                              cuisine={rec.restaurant.cuisine}
-                              badgeText={
-                                rec.customer_discount > 0
-                                  ? `${rec.customer_discount}% OFF no Salão`
-                                  : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
-                              }
-                            />
+                          <div key={rec.restaurant.id} className="space-y-2">
+                            <div
+                              className={`bg-white rounded-3xl border overflow-hidden transition-all ${
+                                isCardActive
+                                  ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
+                                  : "border-[#E5E5E8] shadow-sm hover:shadow-md"
+                              }`}
+                            >
+                              <RestaurantStorefrontHeader
+                                id={rec.restaurant.id}
+                                name={rec.restaurant.name}
+                                cuisine={rec.restaurant.cuisine}
+                                badgeText={
+                                  rec.customer_discount > 0
+                                    ? `${rec.customer_discount}% OFF no Salão`
+                                    : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
+                                }
+                              />
 
-                            <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                              <div className="space-y-2.5">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  {index === 0 && (
-                                    <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
-                                      Melhor Escolha IA
+                              <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="space-y-2.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {index === 0 && (
+                                      <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
+                                        Melhor Escolha IA
+                                      </span>
+                                    )}
+                                    {typeof rec.distanceKm === "number" && (
+                                      <span className="text-xs font-extrabold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                                        {formatTravelEstimate(rec.distanceKm)}
+                                      </span>
+                                    )}
+                                    <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                      {rec.match_score}% Match
                                     </span>
-                                  )}
-                                  {typeof rec.distanceKm === "number" && (
-                                    <span className="text-xs font-extrabold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
-                                      {formatTravelEstimate(rec.distanceKm)}
+                                    <span
+                                      className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
+                                        queue.isFree
+                                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                          : "bg-amber-50 text-amber-800 border-amber-200"
+                                      }`}
+                                    >
+                                      {queue.label}
                                     </span>
-                                  )}
-                                  <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                                    {rec.match_score}% Match
-                                  </span>
-                                  <span
-                                    className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
-                                      queue.isFree
-                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                        : "bg-amber-50 text-amber-800 border-amber-200"
-                                    }`}
+                                  </div>
+
+                                  <p className="text-xs font-bold text-zinc-600">
+                                    {loc.address} •{" "}
+                                    <span className="text-zinc-400 font-semibold">
+                                      {loc.reference}
+                                    </span>
+                                  </p>
+
+                                  <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
+                                    {rec.reason}
+                                  </p>
+
+                                  <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
+                                    <span className="text-zinc-500">Sugestão do chef:</span>{" "}
+                                    <strong className="text-zinc-900">{rec.suggested_dish}</strong>
+                                  </div>
+                                </div>
+
+                                <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
+                                  <button
+                                    onClick={() => {
+                                      setActiveRec(rec);
+                                      setActiveCardKey(cardKey);
+                                      setLastCheckin(null);
+                                      setLastFeedback(null);
+                                    }}
+                                    className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
                                   >
-                                    {queue.label}
-                                  </span>
+                                    Ir para o Salão
+                                  </button>
+                                  <a
+                                    href={loc.directionsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="bg-[#F7F7F8] hover:bg-blue-50 text-blue-700 border border-zinc-200 hover:border-blue-200 text-xs font-extrabold px-4 py-2.5 rounded-2xl text-center whitespace-nowrap transition"
+                                  >
+                                    Como chegar ↗
+                                  </a>
                                 </div>
-
-                                <p className="text-xs font-bold text-zinc-600">
-                                  {loc.address} •{" "}
-                                  <span className="text-zinc-400 font-semibold">
-                                    {loc.reference}
-                                  </span>
-                                </p>
-
-                                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
-                                  {rec.reason}
-                                </p>
-
-                                <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
-                                  <span className="text-zinc-500">Sugestão do chef:</span>{" "}
-                                  <strong className="text-zinc-900">{rec.suggested_dish}</strong>
-                                </div>
-                              </div>
-
-                              <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
-                                <button
-                                  onClick={() => {
-                                    setActiveRec(rec);
-                                    setLastCheckin(null);
-                                    setLastFeedback(null);
-                                  }}
-                                  className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
-                                >
-                                  Ir para o Salão
-                                </button>
-                                <a
-                                  href={loc.directionsUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="bg-[#F7F7F8] hover:bg-blue-50 text-blue-700 border border-zinc-200 hover:border-blue-200 text-xs font-extrabold px-4 py-2.5 rounded-2xl text-center whitespace-nowrap transition"
-                                >
-                                  Como chegar ↗
-                                </a>
                               </div>
                             </div>
+
+                            {/* Mobile Inline Drawer: opens directly below the clicked restaurant card */}
+                            {isCardActive && (
+                              <div className="lg:hidden">{renderSalonExperiencePanel(true)}</div>
+                            )}
                           </div>
                         );
                       })}
@@ -2405,71 +2658,73 @@ export default function ComerForaApp() {
                     {filteredCalendarEvents.map((ev) => {
                       const seasonCfg = SEASONS[ev.seasonId];
                       const loc = getRestaurantLocation(ev.restaurantId, ev.restaurantName);
+                      const isCardActive = activeCardKey === `cal-${ev.id}`;
                       return (
-                        <div
-                          key={ev.id}
-                          className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden"
-                        >
-                          <div
-                            className={`px-5 py-3 bg-gradient-to-r ${seasonCfg.heroGradient} text-white flex flex-wrap items-center justify-between gap-2`}
-                          >
-                            <div className="flex items-center gap-2 text-xs font-extrabold">
-                              <span>{ev.dateLabel}</span>
-                              {ev.isPartnerPublished && (
-                                <span className="bg-white text-zinc-950 text-[10px] px-2 py-0.5 rounded-full">
-                                  Publicado pelo Parceiro
-                                </span>
-                              )}
+                        <div key={ev.id} className="space-y-2">
+                          <div className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden">
+                            <div className="px-5 py-3 bg-[#111114] text-white flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
+                              <div className="flex items-center gap-2 text-xs font-extrabold">
+                                <span>{ev.dateLabel}</span>
+                                {ev.isPartnerPublished && (
+                                  <span className="bg-[#EA1D2C] text-white text-[10px] px-2 py-0.5 rounded-full">
+                                    Publicado pelo Parceiro
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-xs font-extrabold bg-white/15 px-3 py-0.5 rounded-full">
+                                {ev.availableSpots} vagas • {ev.discountPercent}% OFF
+                              </span>
                             </div>
-                            <span className="text-xs font-extrabold bg-black/25 px-3 py-0.5 rounded-full">
-                              {ev.availableSpots} vagas • {ev.discountPercent}% OFF
-                            </span>
-                          </div>
 
-                          <div className="p-5 space-y-3">
-                            <div className="flex items-start justify-between gap-4">
-                              <div className="flex items-center gap-3">
-                                <RestaurantLogo
-                                  id={ev.restaurantId}
-                                  name={ev.restaurantName}
-                                  cuisine={ev.title}
-                                  size="sm"
-                                />
-                                <div>
-                                  <h3 className="font-extrabold text-base text-zinc-900">
-                                    {ev.title}
-                                  </h3>
-                                  <p className="text-xs font-semibold text-zinc-500">
-                                    {ev.restaurantName} • {loc.address}
-                                  </p>
+                            <div className="p-5 space-y-3">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex items-center gap-3">
+                                  <RestaurantLogo
+                                    id={ev.restaurantId}
+                                    name={ev.restaurantName}
+                                    cuisine={ev.title}
+                                    size="sm"
+                                  />
+                                  <div>
+                                    <h3 className="font-extrabold text-base text-zinc-900">
+                                      {ev.title}
+                                    </h3>
+                                    <p className="text-xs font-semibold text-zinc-500">
+                                      {ev.restaurantName} • {loc.address}
+                                    </p>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
 
-                            <p className="text-xs sm:text-sm text-zinc-700">{ev.description}</p>
+                              <p className="text-xs sm:text-sm text-zinc-700">{ev.description}</p>
 
-                            <div className="p-3 rounded-2xl bg-[#F7F7F8] border border-zinc-200 text-xs text-zinc-700">
-                              <strong className="text-zinc-900">Ambientação do salão:</strong>{" "}
-                              {ev.decorHighlight}
-                            </div>
+                              <div className="p-3 rounded-2xl bg-[#F7F7F8] border border-zinc-200 text-xs text-zinc-700">
+                                <strong className="text-zinc-900">Ambientação do salão:</strong>{" "}
+                                {ev.decorHighlight}
+                              </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <button
-                                type="button"
-                                onClick={() => setActiveSeason(ev.seasonId)}
-                                className="text-xs font-extrabold text-zinc-700 hover:text-[#EA1D2C] underline cursor-pointer"
-                              >
-                                Ativar clima de {seasonCfg.monthLabel} no site
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSelectCalendarEventForCheckin(ev)}
-                                className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-2.5 rounded-2xl shadow-sm transition cursor-pointer"
-                              >
-                                Reservar & Ir para o Salão
-                              </button>
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveSeason(ev.seasonId)}
+                                  className="text-xs font-extrabold text-zinc-700 hover:text-[#EA1D2C] underline cursor-pointer"
+                                >
+                                  Ativar clima de {seasonCfg.monthLabel} no site
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectCalendarEventForCheckin(ev)}
+                                  className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-2.5 rounded-2xl shadow-sm transition cursor-pointer"
+                                >
+                                  Reservar & Ir para o Salão
+                                </button>
+                              </div>
                             </div>
                           </div>
+
+                          {isCardActive && (
+                            <div className="lg:hidden">{renderSalonExperiencePanel(true)}</div>
+                          )}
                         </div>
                       );
                     })}
@@ -2513,44 +2768,48 @@ export default function ComerForaApp() {
                       winbackCampaigns.map((item) => {
                         const rest = item.restaurant!;
                         const loc = getRestaurantLocation(rest.id, rest.name);
+                        const isCardActive = activeCardKey === `wb-${item.raw.id}`;
                         return (
-                          <div
-                            key={item.raw.id}
-                            className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden"
-                          >
-                            <RestaurantStorefrontHeader
-                              id={rest.id}
-                              name={rest.name}
-                              cuisine={rest.cuisine}
-                              badgeText={`${item.raw.discount_percent}% OFF VIP`}
-                            />
-                            <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                              <div className="space-y-2">
-                                <span className="inline-block text-[10px] font-extrabold uppercase bg-purple-100 text-purple-900 px-2.5 py-0.5 rounded-full">
-                                  Convite de Reativação CRM
-                                </span>
-                                <h3 className="font-extrabold text-base text-zinc-900">
-                                  {item.meta.cleanTitle}
-                                </h3>
-                                <p className="text-xs text-zinc-700">{item.raw.description}</p>
-                                <p className="text-xs font-semibold text-zinc-500">
-                                  {loc.address}
-                                </p>
+                          <div key={item.raw.id} className="space-y-2">
+                            <div className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden">
+                              <RestaurantStorefrontHeader
+                                id={rest.id}
+                                name={rest.name}
+                                cuisine={rest.cuisine}
+                                badgeText={`${item.raw.discount_percent}% OFF VIP`}
+                              />
+                              <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="space-y-2">
+                                  <span className="inline-block text-[10px] font-extrabold uppercase bg-purple-100 text-purple-900 px-2.5 py-0.5 rounded-full">
+                                    Convite de Reativação CRM
+                                  </span>
+                                  <h3 className="font-extrabold text-base text-zinc-900">
+                                    {item.meta.cleanTitle}
+                                  </h3>
+                                  <p className="text-xs text-zinc-700">{item.raw.description}</p>
+                                  <p className="text-xs font-semibold text-zinc-500">
+                                    {loc.address}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectWinbackForCheckin({
+                                      raw: item.raw,
+                                      meta: item.meta,
+                                      restaurant: rest,
+                                    })
+                                  }
+                                  className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
+                                >
+                                  Resgatar no Salão
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleSelectWinbackForCheckin({
-                                    raw: item.raw,
-                                    meta: item.meta,
-                                    restaurant: rest,
-                                  })
-                                }
-                                className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
-                              >
-                                Resgatar no Salão
-                              </button>
                             </div>
+
+                            {isCardActive && (
+                              <div className="lg:hidden">{renderSalonExperiencePanel(true)}</div>
+                            )}
                           </div>
                         );
                       })
@@ -2559,216 +2818,10 @@ export default function ComerForaApp() {
                 )}
               </div>
 
-              {/* Right 5 cols: Salon Experience Simulator + Google Maps + Queue */}
-              <div className="lg:col-span-5">
-                {activeRec && activeRecLocation && activeRecQueue ? (
-                  <section className="bg-white rounded-3xl border-2 border-[#EA1D2C] shadow-xl overflow-hidden sticky top-24">
-                    <RestaurantStorefrontHeader
-                      id={activeRec.restaurant.id}
-                      name={activeRec.restaurant.name}
-                      cuisine={activeRec.restaurant.cuisine}
-                      badgeText={`${activeRec.customer_discount}% OFF`}
-                    />
-
-                    <div className="p-6 space-y-4">
-                      <div
-                        className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
-                          activeRecQueue.isFree
-                            ? "bg-emerald-50/90 border-emerald-200 text-emerald-950"
-                            : "bg-amber-50/90 border-amber-200 text-amber-950"
-                        }`}
-                      >
-                        <div>
-                          <p className="text-xs font-extrabold">{activeRecQueue.label}</p>
-                          <p className="text-[11px] opacity-80">{activeRecQueue.sublabel}</p>
-                        </div>
-                        <span
-                          className={`w-3 h-3 rounded-full shrink-0 ${
-                            activeRecQueue.isFree
-                              ? "bg-emerald-500 animate-pulse"
-                              : "bg-amber-500"
-                          }`}
-                        />
-                      </div>
-
-                      <GoogleMapsWidget
-                        restaurantName={activeRec.restaurant.name}
-                        location={activeRecLocation}
-                      />
-
-                      {!lastCheckin ? (
-                        <div className="space-y-4">
-                          <div className="p-4 rounded-2xl bg-[#16161A] text-white flex items-center justify-between gap-4">
-                            <div>
-                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-400">
-                                {activeRec.restaurant.checkin_mode === "totem"
-                                  ? "Modo Totem / Balcão"
-                                  : "Modo QR Code na Mesa"}
-                              </span>
-                              <p className="text-sm font-extrabold mt-0.5">
-                                {activeRec.restaurant.checkin_mode === "totem"
-                                  ? "Retire sua senha digital sem fila"
-                                  : "Escaneie na mesa para validar"}
-                              </p>
-                            </div>
-                            {activeRec.restaurant.checkin_mode === "qrcode" ? (
-                              <RealisticQrCode />
-                            ) : (
-                              <div className="px-3.5 py-3 rounded-2xl bg-[#EA1D2C] text-white font-mono text-xs font-extrabold shadow">
-                                TOTEM
-                              </div>
-                            )}
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-bold text-zinc-600 mb-1.5">
-                              Quantidade de pessoas na mesa
-                            </label>
-                            <div className="flex items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={() => setPartySize(Math.max(1, partySize - 1))}
-                                className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
-                              >
-                                -
-                              </button>
-                              <span className="font-extrabold text-base w-8 text-center">
-                                {partySize}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setPartySize(Math.min(30, partySize + 1))}
-                                className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
-                              >
-                                +
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-2.5">
-                            <label className="flex items-start gap-2.5 text-xs text-zinc-700 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={phoneOptin}
-                                onChange={(e) => setPhoneOptin(e.target.checked)}
-                                className="mt-0.5 accent-[#EA1D2C]"
-                              />
-                              <span>
-                                <strong>Opt-in LGPD:</strong> Vincular celular mascarado para receber Giftback em R$ após a refeição
-                              </span>
-                            </label>
-
-                            {phoneOptin && (
-                              <input
-                                type="text"
-                                value={phone}
-                                onChange={(e) => setPhone(e.target.value)}
-                                placeholder="(11) 98765-4321"
-                                className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-sm bg-white"
-                              />
-                            )}
-                          </div>
-
-                          <button
-                            onClick={handleCheckin}
-                            disabled={checkingIn}
-                            className="w-full bg-[#EA1D2C] hover:bg-[#C81422] text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-md transition cursor-pointer"
-                          >
-                            {checkingIn
-                              ? "Validando check-in no salão..."
-                              : `Confirmar Check-in (${activeRec.customer_discount}% OFF)`}
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="space-y-4">
-                          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-extrabold uppercase text-emerald-800">
-                                Passe Digital Validado
-                              </span>
-                              <span className="font-mono text-xs font-extrabold bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 text-emerald-900">
-                                {lastCheckin.code}
-                              </span>
-                            </div>
-                            <p className="text-sm font-extrabold text-emerald-950">
-                              Benefício ativo: {lastCheckin.applied_discount}% OFF para{" "}
-                              {lastCheckin.checkin.party_size} pessoa(s)
-                            </p>
-                            {lastCheckin.checkin.phone_masked && (
-                              <p className="text-xs text-emerald-700">
-                                Celular protegido (LGPD): {lastCheckin.checkin.phone_masked}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="border-t border-zinc-100 pt-4 space-y-3">
-                            <div>
-                              <h4 className="text-sm font-extrabold text-zinc-900">
-                                Como foi sua experiência no salão?
-                              </h4>
-                              <p className="text-xs text-zinc-500">
-                                Sua avaliação libera Giftback automático dentro da margem da loja.
-                              </p>
-                            </div>
-
-                            <div className="flex gap-1.5">
-                              {[1, 2, 3, 4, 5].map((star) => (
-                                <button
-                                  key={star}
-                                  type="button"
-                                  onClick={() => setRating(star)}
-                                  className={`flex-1 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                                    rating === star
-                                      ? "bg-amber-400 border-amber-500 text-zinc-950 shadow-sm"
-                                      : "bg-[#F7F7F8] border-zinc-200 text-zinc-600 hover:bg-zinc-100"
-                                  }`}
-                                >
-                                  {star} ★
-                                </button>
-                              ))}
-                            </div>
-
-                            <textarea
-                              rows={2}
-                              value={comment}
-                              onChange={(e) => setComment(e.target.value)}
-                              placeholder="Conte como foi o atendimento ou o prato..."
-                              className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-xs bg-[#F7F7F8] focus:bg-white outline-none"
-                            />
-
-                            <button
-                              onClick={handleFeedback}
-                              disabled={sendingFeedback}
-                              className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-extrabold py-3 rounded-2xl text-xs transition cursor-pointer"
-                            >
-                              {sendingFeedback
-                                ? "Calculando Giftback..."
-                                : "Enviar Avaliação e Desbloquear Giftback"}
-                            </button>
-                          </div>
-
-                          {lastFeedback && (
-                            <div className="p-4 rounded-2xl bg-gradient-to-r from-[#EA1D2C] to-[#B9121F] text-white space-y-1.5 shadow-md">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-100">
-                                  Carteira Giftback iFood
-                                </span>
-                                <span className="text-xs font-bold bg-white/20 px-2 py-0.5 rounded-full capitalize">
-                                  {lastFeedback.feedback.sentiment}
-                                </span>
-                              </div>
-                              <p className="text-2xl font-extrabold">
-                                + R$ {(lastFeedback.giftback_cents / 100).toFixed(2)} creditados
-                              </p>
-                              <p className="text-xs text-red-100">
-                                Ação automática de CRM: {lastFeedback.feedback.action}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </section>
+              {/* Right 5 cols: Desktop Sticky Salon Panel */}
+              <div className="hidden lg:block lg:col-span-5">
+                {activeRec ? (
+                  renderSalonExperiencePanel(false)
                 ) : (
                   <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-3">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">

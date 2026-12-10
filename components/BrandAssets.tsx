@@ -5,43 +5,42 @@ import type { RestaurantLocation } from "@/lib/restaurantMeta";
 
 export function IFoodTopLogo() {
   return (
-    <div className="flex items-center gap-2.5 select-none">
-      <div className="w-10 h-10 rounded-2xl bg-[#EA1D2C] flex flex-col items-center justify-center shadow-sm">
-        <span className="text-white font-black text-[13px] tracking-tighter leading-none">
-          iFood
-        </span>
-        <svg className="w-6 h-2.5 mt-0.5" viewBox="0 0 36 12" fill="none">
-          <path
-            d="M3 3C11 11 25 11 33 3"
-            stroke="white"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-          />
-          <path
-            d="M28 2.5L33.5 3L31.5 8"
-            stroke="white"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-      <div className="leading-tight">
-        <span className="font-black text-lg tracking-tight text-zinc-900 block">
-          iFood
-        </span>
-        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 block">
-          Ecossistema Salão
-        </span>
-      </div>
+    <div className="flex items-center gap-2.5 select-none shrink-0">
+      <svg
+        viewBox="0 0 156 68"
+        className="h-9 sm:h-10 w-auto shrink-0"
+        fill="none"
+        aria-label="iFood"
+      >
+        <text
+          x="2"
+          y="42"
+          fill="#EA1D2C"
+          fontFamily="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+          fontWeight="900"
+          fontStyle="italic"
+          fontSize="48"
+          letterSpacing="-2.5"
+        >
+          ifood
+        </text>
+        <path
+          d="M36 49C54 65 86 64 103 48"
+          stroke="#EA1D2C"
+          strokeWidth="5.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M89 47.5L106.5 46L101.5 62.5Z"
+          fill="#EA1D2C"
+        />
+      </svg>
     </div>
   );
 }
 
 type BrandVisual = {
-  bgGradient: string;
   badgeBg: string;
-  accent: string;
   tagline: string;
   icon: React.ReactNode;
 };
@@ -51,9 +50,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("burger") || key.includes("hamb")) {
     return {
-      bgGradient: "from-[#7C2D12] via-[#B45309] to-[#EA580C]",
       badgeBg: "#EA580C",
-      accent: "#FDBA74",
       tagline: "Smash & Parrilla Artesanal",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -68,9 +65,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("sushi") || key.includes("kai") || key.includes("japon")) {
     return {
-      bgGradient: "from-[#0F172A] via-[#1E293B] to-[#BE123C]",
       badgeBg: "#BE123C",
-      accent: "#FDA4AF",
       tagline: "Cozinha Japonesa Contemporânea",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -84,9 +79,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("cantina") || key.includes("lia") || key.includes("massa")) {
     return {
-      bgGradient: "from-[#14532D] via-[#166534] to-[#B91C1C]",
       badgeBg: "#15803D",
-      accent: "#86EFAC",
       tagline: "Massas Frescas & Trattoria",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -100,9 +93,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("forno") || key.includes("brasa") || key.includes("parrilla")) {
     return {
-      bgGradient: "from-[#450A0A] via-[#991B1B] to-[#D97706]",
       badgeBg: "#B91C1C",
-      accent: "#FCD34D",
       tagline: "Cortes na Brasa & Fogo Alto",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -118,9 +109,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("vila") || key.includes("fidalga") || key.includes("brasil")) {
     return {
-      bgGradient: "from-[#064E3B] via-[#047857] to-[#D97706]",
       badgeBg: "#047857",
-      accent: "#FDE68A",
       tagline: "Gastronomia Brasileira Autoral",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -133,9 +122,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("jardins") || key.includes("osteria") || key.includes("lorena") || key.includes("vinho")) {
     return {
-      bgGradient: "from-[#4C0519] via-[#881337] to-[#9F1239]",
       badgeBg: "#881337",
-      accent: "#FECDD3",
       tagline: "Osteria & Adega Selecionada",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -148,9 +135,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("mariana") || key.includes("aurea") || key.includes("drink")) {
     return {
-      bgGradient: "from-[#3B0764] via-[#6B21A8] to-[#DB2777]",
       badgeBg: "#7E22CE",
-      accent: "#F0ABFC",
       tagline: "Bistrô Noturno & Coquetelaria",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -164,9 +149,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("tatuape") || key.includes("mar") || key.includes("frutos")) {
     return {
-      bgGradient: "from-[#0C4A6E] via-[#0369A1] to-[#0D9488]",
       badgeBg: "#0369A1",
-      accent: "#7DD3FC",
       tagline: "Peixes Frescos & Brasa Marinha",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -180,9 +163,7 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
 
   if (key.includes("verde") || key.includes("raiz") || key.includes("saud") || key.includes("bowl")) {
     return {
-      bgGradient: "from-[#14532D] via-[#15803D] to-[#65A30D]",
       badgeBg: "#16A34A",
-      accent: "#BEF264",
       tagline: "Bowls Saudáveis & Cozinha Leve",
       icon: (
         <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -194,11 +175,8 @@ function getBrandVisual(id: string, cuisine: string): BrandVisual {
     };
   }
 
-  // Default: Bistrô do Sol
   return {
-    bgGradient: "from-[#78350F] via-[#B45309] to-[#EA1D2C]",
     badgeBg: "#D97706",
-    accent: "#FDE68A",
     tagline: "Cozinha Contemporânea & Executiva",
     icon: (
       <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none">
@@ -237,7 +215,7 @@ export function RestaurantLogo({
     <div
       title={name}
       style={{ backgroundColor: visual.badgeBg }}
-      className={`${dim} flex items-center justify-center shadow-sm border border-white/20 shrink-0`}
+      className={`${dim} flex items-center justify-center shadow-sm border border-white/15 shrink-0`}
     >
       {visual.icon}
     </div>
@@ -258,14 +236,12 @@ export function RestaurantStorefrontHeader({
   const visual = getBrandVisual(id, cuisine);
 
   return (
-    <div
-      className={`px-5 py-4 bg-gradient-to-r ${visual.bgGradient} text-white flex items-center justify-between gap-3`}
-    >
+    <div className="px-5 py-4 bg-[#111114] text-white flex items-center justify-between gap-3 border-b border-white/10">
       <div className="flex items-center gap-3 min-w-0">
         <RestaurantLogo id={id} name={name} cuisine={cuisine} size="sm" />
         <div className="min-w-0">
-          <h3 className="font-extrabold text-base leading-tight truncate">{name}</h3>
-          <p className="text-[11px] text-white/85 truncate">{visual.tagline}</p>
+          <h3 className="font-extrabold text-base leading-tight truncate text-white">{name}</h3>
+          <p className="text-[11px] text-zinc-400 truncate">{visual.tagline}</p>
         </div>
       </div>
       {badgeText && (
