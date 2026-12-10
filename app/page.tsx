@@ -157,7 +157,7 @@ export default function ComerForaApp() {
     "realtime"
   );
   const [activeSeason, setActiveSeason] = useState<SeasonId>("default");
-  const [lastAiEngineStatus, setLastAiEngineStatus] = useState<string>("Gemini 2.5 Flash • Pronto");
+  const [lastAiEngineStatus, setLastAiEngineStatus] = useState<string>("gemini-3.5-flash-lite • Pronto");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
