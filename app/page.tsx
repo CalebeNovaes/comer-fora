@@ -8,7 +8,17 @@ import {
   GoogleMapsWidget,
   RealisticQrCode,
 } from "@/components/BrandAssets";
+import { SeasonalAtmosphere } from "@/components/SeasonalAtmosphere";
 import { getRestaurantLocation, getSalonQueueStatus } from "@/lib/restaurantMeta";
+import {
+  SEASONS,
+  DEFAULT_CALENDAR_EVENTS,
+  WINBACK_COHORTS,
+  generatePartnerPlaybook,
+  parseCampaignMeta,
+  type SeasonId,
+  type CalendarEventItem,
+} from "@/lib/seasonalEngine";
 
 type Mall = { id: string; name: string; neighborhood: string };
 type Restaurant = {
@@ -135,6 +145,10 @@ function LargeStickerCard({
 
 export default function ComerForaApp() {
   const [tab, setTab] = useState<"partner" | "user">("partner");
+  const [partnerSubTab, setPartnerSubTab] = useState<"idle" | "events" | "winback">("idle");
+  const [userSubTab, setUserSubTab] = useState<"concierge" | "calendar" | "winback">("concierge");
+  const [activeSeason, setActiveSeason] = useState<SeasonId>("default");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,7 +160,7 @@ export default function ComerForaApp() {
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
 
-  // Partner state
+  // Partner Idle Campaign state
   const [selectedRestId, setSelectedRestId] = useState("");
   const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
   const [desiredDiscount, setDesiredDiscount] = useState(40);
@@ -158,13 +172,33 @@ export default function ComerForaApp() {
     ai_source?: string;
   } | null>(null);
 
-  // User state
+  // Partner Seasonal Events & Confraternização state
+  const [eventSeasonId, setEventSeasonId] = useState<SeasonId>("dezembro");
+  const [eventDateLabel, setEventDateLabel] = useState("20 Dez • Sábado (19h30–23h30)");
+  const [eventGroupSize, setEventGroupSize] = useState(16);
+  const [eventDiscount, setEventDiscount] = useState(20);
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventDescription, setEventDescription] = useState("");
+  const [publishingEvent, setPublishingEvent] = useState(false);
+  const [eventPublishedBanner, setEventPublishedBanner] = useState<string | null>(null);
+
+  // Partner Win-back / Leads state
+  const [selectedCohortId, setSelectedCohortId] = useState(WINBACK_COHORTS[0].id);
+  const [winbackDiscount, setWinbackDiscount] = useState(25);
+  const [winbackCopy, setWinbackCopy] = useState(WINBACK_COHORTS[0].defaultHook);
+  const [publishingWinback, setPublishingWinback] = useState(false);
+  const [winbackPublishedBanner, setWinbackPublishedBanner] = useState<string | null>(null);
+
+  // User Concierge state
   const [selectedPersonaId, setSelectedPersonaId] = useState("");
   const [selectedMallId, setSelectedMallId] = useState("");
-  const [planText, setPlanText] = useState("Quero um almoço executivo rápido entre reuniões com bom custo-benefício.");
+  const [planText, setPlanText] = useState(
+    "Quero um almoço executivo rápido entre reuniões com bom custo-benefício."
+  );
   const [recommending, setRecommending] = useState(false);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [recSource, setRecSource] = useState<string | null>(null);
+  const [calendarFilterSeason, setCalendarFilterSeason] = useState<SeasonId | "all">("all");
 
   // Salon Check-in & Feedback state
   const [activeRec, setActiveRec] = useState<Recommendation | null>(null);
@@ -182,9 +216,14 @@ export default function ComerForaApp() {
   } | null>(null);
 
   const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("Atendimento ágil no salão, prato impecável e desconto aplicado na hora!");
+  const [comment, setComment] = useState(
+    "Atendimento ágil no salão, prato impecável e desconto aplicado na hora!"
+  );
   const [sendingFeedback, setSendingFeedback] = useState(false);
-  const [lastFeedback, setLastFeedback] = useState<{ feedback: Feedback; giftback_cents: number } | null>(null);
+  const [lastFeedback, setLastFeedback] = useState<{
+    feedback: Feedback;
+    giftback_cents: number;
+  } | null>(null);
 
   const loadState = useCallback(async () => {
     try {
@@ -203,7 +242,9 @@ export default function ComerForaApp() {
       if (data.restaurants?.length && !selectedRestId) {
         const firstRest = data.restaurants[0];
         setSelectedRestId(firstRest.id);
-        const firstSlot = (data.idle_slots || []).find((s: IdleSlot) => s.restaurant_id === firstRest.id);
+        const firstSlot = (data.idle_slots || []).find(
+          (s: IdleSlot) => s.restaurant_id === firstRest.id
+        );
         if (firstSlot) setSelectedSlotId(firstSlot.id);
       }
       if (data.personas?.length && !selectedPersonaId) {
@@ -220,11 +261,30 @@ export default function ComerForaApp() {
     loadState();
   }, [loadState]);
 
+  const currentRest = restaurants.find((r) => r.id === selectedRestId) || restaurants[0];
+
+  useEffect(() => {
+    if (!currentRest) return;
+    const pb = generatePartnerPlaybook({
+      restaurantName: currentRest.name,
+      cuisine: currentRest.cuisine,
+      seasonId: eventSeasonId,
+      groupSize: eventGroupSize,
+    });
+    setEventTitle(pb.title);
+    setEventDescription(pb.description);
+  }, [currentRest, eventSeasonId, eventGroupSize]);
+
   const getQueueForRestaurant = useCallback(
     (restId: string) => {
-      const hasCamp = campaigns.some((c) => c.restaurant_id === restId && c.status === "active");
+      const hasCamp = campaigns.some(
+        (c) => c.restaurant_id === restId && c.status === "active"
+      );
       const rSlots = slots.filter((s) => s.restaurant_id === restId);
-      const maxIdle = rSlots.reduce((max, s) => Math.max(max, Number(s.idle_percent || 0)), 0);
+      const maxIdle = rSlots.reduce(
+        (max, s) => Math.max(max, Number(s.idle_percent || 0)),
+        0
+      );
       const liveCount = checkins.filter((ck) => ck.restaurant_id === restId).length;
       return getSalonQueueStatus({
         restaurantId: restId,
@@ -236,21 +296,61 @@ export default function ComerForaApp() {
     [campaigns, slots, checkins]
   );
 
-  const currentRest = restaurants.find((r) => r.id === selectedRestId) || restaurants[0];
   const restSlots = slots.filter((s) => s.restaurant_id === currentRest?.id);
   const restCampaigns = campaigns.filter((c) => c.restaurant_id === currentRest?.id);
-  const currentRestLocation = currentRest ? getRestaurantLocation(currentRest.id, currentRest.name) : null;
+  const currentRestLocation = currentRest
+    ? getRestaurantLocation(currentRest.id, currentRest.name)
+    : null;
   const currentRestQueue = currentRest ? getQueueForRestaurant(currentRest.id) : null;
 
   const marginCeiling = currentRest
-    ? Math.max(0, 100 - Number(currentRest.cmv_percent) - Number(currentRest.min_margin_percent))
+    ? Math.max(
+        0,
+        100 - Number(currentRest.cmv_percent) - Number(currentRest.min_margin_percent)
+      )
     : 0;
   const effectiveCap = currentRest
     ? Math.min(marginCeiling, Number(currentRest.salon_discount_cap))
     : 0;
   const willTriggerGuardrail = desiredDiscount > effectiveCap;
 
-  async function handleConfigUpdate(updates: { comer_fora_active?: boolean; checkin_mode?: "totem" | "qrcode" }) {
+  // Separate campaigns by type using structured prefix
+  const parsedCampaigns = campaigns.map((c) => ({
+    raw: c,
+    meta: parseCampaignMeta(c),
+    restaurant: restaurants.find((r) => r.id === c.restaurant_id) || null,
+  }));
+
+  const partnerPublishedEvents: CalendarEventItem[] = parsedCampaigns
+    .filter((item) => item.meta.kind === "event" && item.restaurant)
+    .map((item) => ({
+      id: item.raw.id,
+      dateLabel: "Data Especial • Reserva Aberta",
+      seasonId: item.meta.seasonId,
+      title: item.meta.cleanTitle,
+      restaurantId: item.raw.restaurant_id,
+      restaurantName: item.restaurant!.name,
+      description: item.raw.description,
+      decorHighlight: SEASONS[item.meta.seasonId].defaultDecorTip,
+      availableSpots: 16,
+      discountPercent: Number(item.raw.discount_percent),
+      isPartnerPublished: true,
+    }));
+
+  const allCalendarEvents = [...partnerPublishedEvents, ...DEFAULT_CALENDAR_EVENTS];
+  const filteredCalendarEvents =
+    calendarFilterSeason === "all"
+      ? allCalendarEvents
+      : allCalendarEvents.filter((ev) => ev.seasonId === calendarFilterSeason);
+
+  const winbackCampaigns = parsedCampaigns.filter(
+    (item) => item.meta.kind === "winback" && item.restaurant
+  );
+
+  async function handleConfigUpdate(updates: {
+    comer_fora_active?: boolean;
+    checkin_mode?: "totem" | "qrcode";
+  }) {
     if (!currentRest) return;
     setError(null);
     const res = await fetch("/api/partner/config", {
@@ -280,7 +380,9 @@ export default function ComerForaApp() {
       const sug = await sugRes.json();
       if (!sugRes.ok) throw new Error(sug.error || "Erro ao sugerir campanha");
 
-      const chosenSlotId = restSlots.some((s) => s.id === selectedSlotId) ? selectedSlotId : sug.draft.slot_id;
+      const chosenSlotId = restSlots.some((s) => s.id === selectedSlotId)
+        ? selectedSlotId
+        : sug.draft.slot_id;
       const pubRes = await fetch("/api/partner/publish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -307,6 +409,83 @@ export default function ComerForaApp() {
       setError(e instanceof Error ? e.message : "Erro ao gerar campanha");
     } finally {
       setGeneratingCamp(false);
+    }
+  }
+
+  async function handlePublishSeasonalEvent() {
+    if (!currentRest || !eventTitle.trim()) return;
+    setPublishingEvent(true);
+    setError(null);
+    setEventPublishedBanner(null);
+    try {
+      const taggedTitle = `[EVENTO:${eventSeasonId}] ${eventTitle.trim()}`;
+      const fullDesc = `${eventDateLabel} • ${eventDescription.trim()}`;
+      const res = await fetch("/api/partner/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          restaurant_id: currentRest.id,
+          title: taggedTitle,
+          description: fullDesc,
+          slot_id: restSlots[0]?.id ?? null,
+          requested_discount: Number(eventDiscount),
+          source: "ai-seasonal-planner",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao publicar evento sazonal");
+
+      const approved = data.guardrail?.approved ?? eventDiscount;
+      setEventPublishedBanner(
+        `Evento publicado no Calendário do Cliente com ${approved}% OFF${
+          data.guardrail?.applied ? ` (ajustado pelo guardrail de ${eventDiscount}%)` : ""
+        }!`
+      );
+      await loadState();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro ao publicar evento");
+    } finally {
+      setPublishingEvent(false);
+    }
+  }
+
+  async function handlePublishWinback() {
+    if (!currentRest || !winbackCopy.trim()) return;
+    setPublishingWinback(true);
+    setError(null);
+    setWinbackPublishedBanner(null);
+    try {
+      const cohort =
+        WINBACK_COHORTS.find((c) => c.id === selectedCohortId) || WINBACK_COHORTS[0];
+      const taggedTitle = `[WINBACK] Reativação VIP • ${cohort.type}`;
+      const fullDesc = `Público: ${cohort.name} (${cohort.audienceSize} contatos via ${cohort.recommendedChannel}) • "${winbackCopy.trim()}"`;
+
+      const res = await fetch("/api/partner/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          restaurant_id: currentRest.id,
+          title: taggedTitle,
+          description: fullDesc,
+          slot_id: restSlots[0]?.id ?? null,
+          requested_discount: Number(winbackDiscount),
+          source: "ai-winback-crm",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao disparar campanha de reativação");
+
+      const approved = data.guardrail?.approved ?? winbackDiscount;
+      setWinbackPublishedBanner(
+        `Campanha enviada para ${cohort.audienceSize} clientes/leads com ${approved}% OFF${
+          data.guardrail?.applied ? ` (guardrail ajustou de ${winbackDiscount}%)` : ""
+        } e publicada no App do Cliente!`
+      );
+      await loadState();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro ao publicar reativação");
+    } finally {
+      setPublishingWinback(false);
     }
   }
 
@@ -338,18 +517,79 @@ export default function ComerForaApp() {
     }
   }
 
+  function handleSelectCalendarEventForCheckin(ev: CalendarEventItem) {
+    setActiveSeason(ev.seasonId);
+    const rest =
+      restaurants.find((r) => r.id === ev.restaurantId) ||
+      restaurants.find((r) => r.name.toLowerCase() === ev.restaurantName.toLowerCase()) ||
+      restaurants[0];
+    if (!rest) return;
+
+    setActiveRec({
+      restaurant: rest,
+      campaign: {
+        id: ev.id,
+        restaurant_id: rest.id,
+        title: ev.title,
+        description: ev.description,
+        slot_id: null,
+        discount_percent: ev.discountPercent,
+        ai_discount_percent: ev.discountPercent,
+        guardrail_applied: false,
+        source: "seasonal-calendar",
+        status: "active",
+        created_at: new Date().toISOString(),
+      },
+      orders_30d: 0,
+      is_incremental: true,
+      customer_discount: ev.discountPercent,
+      match_score: 98,
+      reason: `Reserva especial (${ev.dateLabel}): ${ev.description}`,
+      suggested_dish: Array.isArray(rest.menu) && rest.menu[0] ? String(rest.menu[0]) : "Menu Especial",
+    });
+    setLastCheckin(null);
+    setLastFeedback(null);
+  }
+
+  function handleSelectWinbackForCheckin(item: {
+    raw: Campaign;
+    meta: { cleanTitle: string };
+    restaurant: Restaurant;
+  }) {
+    setActiveRec({
+      restaurant: item.restaurant,
+      campaign: item.raw,
+      orders_30d: 0,
+      is_incremental: true,
+      customer_discount: Number(item.raw.discount_percent),
+      match_score: 96,
+      reason: `Benefício exclusivo de reativação: ${item.raw.description}`,
+      suggested_dish:
+        Array.isArray(item.restaurant.menu) && item.restaurant.menu[0]
+          ? String(item.restaurant.menu[0])
+          : "Prato Assinatura",
+    });
+    setLastCheckin(null);
+    setLastFeedback(null);
+  }
+
   async function handleCheckin() {
     if (!activeRec || !selectedPersonaId) return;
     setCheckingIn(true);
     setError(null);
     setLastFeedback(null);
     try {
+      const validCampaignId =
+        activeRec.campaign && campaigns.some((c) => c.id === activeRec.campaign?.id)
+          ? activeRec.campaign.id
+          : null;
+
       const res = await fetch("/api/salon/checkin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           restaurant_id: activeRec.restaurant.id,
-          campaign_id: activeRec.campaign?.id || null,
+          campaign_id: validCampaignId,
           persona_id: selectedPersonaId,
           mode: activeRec.restaurant.checkin_mode,
           party_size: partySize,
@@ -361,6 +601,7 @@ export default function ComerForaApp() {
       if (!res.ok) throw new Error(data.error || "Erro ao realizar check-in");
       setLastCheckin({
         ...data,
+        applied_discount: activeRec.customer_discount || data.applied_discount,
         restaurant_name: activeRec.restaurant.name,
         code: `IFD-${Math.floor(100 + Math.random() * 899)}`,
       });
@@ -399,23 +640,47 @@ export default function ComerForaApp() {
 
   const totalCheckins = checkins.length;
   const incrementalCount = checkins.filter((c) => c.is_incremental).length;
-  const incrementalPct = totalCheckins > 0 ? Math.round((incrementalCount / totalCheckins) * 100) : 0;
-  const totalGiftback = checkins.reduce((acc, c) => acc + Number(c.giftback_cents || 0), 0) / 100;
+  const incrementalPct =
+    totalCheckins > 0 ? Math.round((incrementalCount / totalCheckins) * 100) : 0;
+  const totalGiftback =
+    checkins.reduce((acc, c) => acc + Number(c.giftback_cents || 0), 0) / 100;
 
-  const activeRecLocation = activeRec ? getRestaurantLocation(activeRec.restaurant.id, activeRec.restaurant.name) : null;
+  const activeRecLocation = activeRec
+    ? getRestaurantLocation(activeRec.restaurant.id, activeRec.restaurant.name)
+    : null;
   const activeRecQueue = activeRec ? getQueueForRestaurant(activeRec.restaurant.id) : null;
+
+  const currentSeasonTheme = SEASONS[activeSeason];
+  const currentPlaybook = currentRest
+    ? generatePartnerPlaybook({
+        restaurantName: currentRest.name,
+        cuisine: currentRest.cuisine,
+        seasonId: eventSeasonId,
+        groupSize: eventGroupSize,
+      })
+    : null;
+  const currentCohort =
+    WINBACK_COHORTS.find((c) => c.id === selectedCohortId) || WINBACK_COHORTS[0];
 
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F7F7F8] flex flex-col items-center justify-center gap-4">
         <IFoodTopLogo />
-        <p className="text-sm font-semibold text-zinc-500">Carregando vitrine Comer Fora...</p>
+        <p className="text-sm font-semibold text-zinc-500">
+          Carregando plataforma Comer Fora...
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F4F6] text-[#1A1A1A] pb-20">
+    <div className="min-h-screen bg-[#F4F4F6] text-[#1A1A1A] pb-20 relative">
+      {/* Dynamic Seasonal Atmosphere (Snow in Dec, Hearts in Jun, Confetti, Petals, etc.) */}
+      <SeasonalAtmosphere
+        seasonId={activeSeason}
+        onReset={() => setActiveSeason("default")}
+      />
+
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E5E8] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
@@ -428,7 +693,7 @@ export default function ComerForaApp() {
               </span>
               <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                IA + Guardrails Ativos
+                IA + Guardrails + Growth CRM
               </span>
             </div>
           </div>
@@ -472,18 +737,18 @@ export default function ComerForaApp() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {tab === "partner" ? (
           <>
-            {/* Partner Hero Banner with Large Sticker */}
+            {/* Partner Hero Banner */}
             <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#16161A] via-[#261619] to-[#4A1118] text-white p-6 sm:p-8 shadow-xl border border-white/10">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-bold text-red-200 border border-white/10">
-                    <span>iFood para Restaurantes • Gestão Inteligente de Salão</span>
+                    <span>iFood para Restaurantes • Central de Crescimento de Salão</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                    Transforme horários ociosos do seu salão em lucro seguro
+                    Atraia novos públicos, lote datas comemorativas e resgate clientes inativos
                   </h1>
                   <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                    A IA analisa as janelas de menor movimento da sua loja (rua, polo comercial ou shopping) e monta ofertas prontas, enquanto o motor determinístico trava qualquer desconto acima do seu limite de CMV.
+                    A IA gera campanhas para horários ociosos, roteiros de decoração e confraternizações de fim de ano e mensagens de reativação de leads — tudo blindado pelo guardrail de margem da sua loja.
                   </p>
                 </div>
 
@@ -518,13 +783,13 @@ export default function ComerForaApp() {
               </div>
 
               <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm">
-                <p className="text-xs font-bold text-zinc-500">Giftback Gerado</p>
+                <p className="text-xs font-bold text-zinc-500">Eventos & Reativações</p>
                 <div className="mt-2 flex items-baseline justify-between">
                   <span className="text-3xl font-extrabold text-[#EA1D2C]">
-                    R$ {totalGiftback.toFixed(2)}
+                    {partnerPublishedEvents.length + winbackCampaigns.length}
                   </span>
                   <span className="text-[11px] font-bold text-red-700 bg-[#FFF0F1] px-2.5 py-0.5 rounded-full">
-                    Retenção
+                    Ativos no App
                   </span>
                 </div>
               </div>
@@ -540,13 +805,15 @@ export default function ComerForaApp() {
               </div>
             </section>
 
-            {/* Partner Storefront Selector with Custom Logos */}
+            {/* Storefront Selector */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
                   Lojas Integradas ({restaurants.length})
                 </h2>
-                <span className="text-xs font-semibold text-zinc-500">Clique em uma loja para configurar</span>
+                <span className="text-xs font-semibold text-zinc-500">
+                  Selecione a unidade para gerenciar
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
@@ -562,6 +829,8 @@ export default function ComerForaApp() {
                         const first = slots.find((s) => s.restaurant_id === r.id);
                         setSelectedSlotId(first ? first.id : null);
                         setLastCampOutput(null);
+                        setEventPublishedBanner(null);
+                        setWinbackPublishedBanner(null);
                       }}
                       className={`text-left p-4 rounded-3xl border transition-all cursor-pointer ${
                         isSelected
@@ -594,360 +863,709 @@ export default function ComerForaApp() {
               </div>
             </section>
 
+            {/* Partner Sub-Navigation Tabs */}
+            <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-[#E5E5E8] shadow-sm">
+              <button
+                onClick={() => setPartnerSubTab("idle")}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  partnerSubTab === "idle"
+                    ? "bg-zinc-900 text-white shadow-sm"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                1. Operação & Horários Ociosos
+              </button>
+              <button
+                onClick={() => setPartnerSubTab("events")}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-2 ${
+                  partnerSubTab === "events"
+                    ? "bg-[#EA1D2C] text-white shadow-sm"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                <span>2. Datas Comemorativas, Decoração & Confraternizações</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] bg-black/15">
+                  Reflete no Cliente
+                </span>
+              </button>
+              <button
+                onClick={() => setPartnerSubTab("winback")}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-2 ${
+                  partnerSubTab === "winback"
+                    ? "bg-[#EA1D2C] text-white shadow-sm"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                <span>3. Reativação & Leads (Win-back)</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] bg-black/15">
+                  Reflete no Cliente
+                </span>
+              </button>
+            </div>
+
             {/* Main Partner Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-8 space-y-6">
-                {currentRest && currentRestLocation && currentRestQueue && (
-                  <section className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden">
-                    <RestaurantStorefrontHeader
-                      id={currentRest.id}
-                      name={currentRest.name}
-                      cuisine={currentRest.cuisine}
-                      badgeText={`Ticket R$ ${Number(currentRest.avg_ticket).toFixed(2)}`}
-                    />
+                {partnerSubTab === "idle" && (
+                  <>
+                    {currentRest && currentRestLocation && currentRestQueue && (
+                      <section className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden">
+                        <RestaurantStorefrontHeader
+                          id={currentRest.id}
+                          name={currentRest.name}
+                          cuisine={currentRest.cuisine}
+                          badgeText={`Ticket R$ ${Number(currentRest.avg_ticket).toFixed(2)}`}
+                        />
 
-                    <div className="p-6 space-y-5">
-                      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-4">
-                        <div className="flex items-center gap-3">
-                          <RestaurantLogo
-                            id={currentRest.id}
-                            name={currentRest.name}
-                            cuisine={currentRest.cuisine}
-                            size="md"
-                          />
-                          <div>
-                            <h3 className="text-lg font-extrabold text-zinc-900">{currentRest.name}</h3>
-                            <p className="text-xs font-medium text-zinc-500">
-                              {currentRestLocation.address}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                        <div className="p-6 space-y-5">
+                          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-4">
+                            <div className="flex items-center gap-3">
+                              <RestaurantLogo
+                                id={currentRest.id}
+                                name={currentRest.name}
+                                cuisine={currentRest.cuisine}
+                                size="md"
+                              />
+                              <div>
+                                <h3 className="text-lg font-extrabold text-zinc-900">
+                                  {currentRest.name}
+                                </h3>
+                                <p className="text-xs font-medium text-zinc-500">
+                                  {currentRestLocation.address}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                                  <span
+                                    className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${
+                                      currentRestQueue.isFree
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : "bg-amber-50 text-amber-800 border-amber-200"
+                                    }`}
+                                  >
+                                    {currentRestQueue.label}
+                                  </span>
+                                  <span className="text-[11px] text-zinc-500">
+                                    CMV {currentRest.cmv_percent}% • Margem Mín.{" "}
+                                    {currentRest.min_margin_percent}%
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <button
+                              onClick={() =>
+                                handleConfigUpdate({
+                                  comer_fora_active: !currentRest.comer_fora_active,
+                                })
+                              }
+                              className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-extrabold transition cursor-pointer ${
+                                currentRest.comer_fora_active
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : "bg-zinc-100 text-zinc-600 border border-zinc-200"
+                              }`}
+                            >
                               <span
-                                className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${
-                                  currentRestQueue.isFree
-                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                    : "bg-amber-50 text-amber-800 border-amber-200"
+                                className={`w-2.5 h-2.5 rounded-full ${
+                                  currentRest.comer_fora_active ? "bg-emerald-500" : "bg-zinc-400"
+                                }`}
+                              />
+                              {currentRest.comer_fora_active ? "Ativo no Comer Fora" : "Pausado"}
+                            </button>
+                          </div>
+
+                          <div>
+                            <p className="text-xs font-extrabold uppercase tracking-wider text-zinc-500 mb-3">
+                              Modo de Validação no Salão
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <button
+                                onClick={() => handleConfigUpdate({ checkin_mode: "totem" })}
+                                className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
+                                  currentRest.checkin_mode === "totem"
+                                    ? "border-[#EA1D2C] bg-[#FFF0F1]/60 shadow-sm"
+                                    : "border-zinc-200 hover:bg-zinc-50"
                                 }`}
                               >
-                                {currentRestQueue.label}
-                              </span>
-                              <span className="text-[11px] text-zinc-500">
-                                CMV {currentRest.cmv_percent}% • Margem Mín. {currentRest.min_margin_percent}%
-                              </span>
+                                <div className="flex items-center justify-between">
+                                  <span className="font-extrabold text-sm text-zinc-900">
+                                    Totem / Balcão
+                                  </span>
+                                  <span
+                                    className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                      currentRest.checkin_mode === "totem"
+                                        ? "border-[#EA1D2C] bg-[#EA1D2C]"
+                                        : "border-zinc-300"
+                                    }`}
+                                  >
+                                    {currentRest.checkin_mode === "totem" && (
+                                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                                    )}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-zinc-600 mt-1">
+                                  Gera senha rápida de balcão para operação ágil e captura opt-in de celular.
+                                </p>
+                              </button>
+
+                              <button
+                                onClick={() => handleConfigUpdate({ checkin_mode: "qrcode" })}
+                                className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
+                                  currentRest.checkin_mode === "qrcode"
+                                    ? "border-[#EA1D2C] bg-[#FFF0F1]/60 shadow-sm"
+                                    : "border-zinc-200 hover:bg-zinc-50"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="font-extrabold text-sm text-zinc-900">
+                                    QR Code na Mesa
+                                  </span>
+                                  <span
+                                    className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                      currentRest.checkin_mode === "qrcode"
+                                        ? "border-[#EA1D2C] bg-[#EA1D2C]"
+                                        : "border-zinc-300"
+                                    }`}
+                                  >
+                                    {currentRest.checkin_mode === "qrcode" && (
+                                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                                    )}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-zinc-600 mt-1">
+                                  Valida desconto direto na mesa do restaurante e libera Giftback ao final.
+                                </p>
+                              </button>
                             </div>
                           </div>
                         </div>
+                      </section>
+                    )}
 
-                        <button
-                          onClick={() => handleConfigUpdate({ comer_fora_active: !currentRest.comer_fora_active })}
-                          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-extrabold transition cursor-pointer ${
-                            currentRest.comer_fora_active
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : "bg-zinc-100 text-zinc-600 border border-zinc-200"
-                          }`}
-                        >
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full ${
-                              currentRest.comer_fora_active ? "bg-emerald-500" : "bg-zinc-400"
-                            }`}
-                          />
-                          {currentRest.comer_fora_active ? "Ativo no Comer Fora" : "Pausado"}
-                        </button>
+                    {/* Idle Slot AI Generator */}
+                    <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
+                            Gemini Flash + Trava Determinística
+                          </span>
+                          <h3 className="text-lg font-extrabold text-zinc-900 mt-0.5">
+                            Gerador de Campanha para Horário Ocioso
+                          </h3>
+                        </div>
+                        <span className="text-xs font-bold bg-zinc-100 text-zinc-700 px-3 py-1 rounded-full">
+                          Teto seguro: {effectiveCap}%
+                        </span>
                       </div>
 
                       <div>
-                        <p className="text-xs font-extrabold uppercase tracking-wider text-zinc-500 mb-3">
-                          Modo de Validação no Salão
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <button
-                            onClick={() => handleConfigUpdate({ checkin_mode: "totem" })}
-                            className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
-                              currentRest.checkin_mode === "totem"
-                                ? "border-[#EA1D2C] bg-[#FFF0F1]/60 shadow-sm"
-                                : "border-zinc-200 hover:bg-zinc-50"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-extrabold text-sm text-zinc-900">Totem / Balcão</span>
-                              <span
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                  currentRest.checkin_mode === "totem"
-                                    ? "border-[#EA1D2C] bg-[#EA1D2C]"
-                                    : "border-zinc-300"
+                        <label className="block text-xs font-bold text-zinc-600 mb-2">
+                          1. Janela ociosa detectada no salão:
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {restSlots.map((s) => {
+                            const active = s.id === selectedSlotId;
+                            return (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => setSelectedSlotId(s.id)}
+                                className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+                                  active
+                                    ? "border-[#EA1D2C] bg-[#FFF0F1]/50"
+                                    : "border-zinc-200 hover:border-zinc-300"
                                 }`}
                               >
-                                {currentRest.checkin_mode === "totem" && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                                )}
-                              </span>
-                            </div>
-                            <p className="text-xs text-zinc-600 mt-1">
-                              Gera senha rápida de balcão para operação ágil e captura opt-in de celular.
-                            </p>
-                          </button>
-
-                          <button
-                            onClick={() => handleConfigUpdate({ checkin_mode: "qrcode" })}
-                            className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
-                              currentRest.checkin_mode === "qrcode"
-                                ? "border-[#EA1D2C] bg-[#FFF0F1]/60 shadow-sm"
-                                : "border-zinc-200 hover:bg-zinc-50"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-extrabold text-sm text-zinc-900">QR Code na Mesa</span>
-                              <span
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                  currentRest.checkin_mode === "qrcode"
-                                    ? "border-[#EA1D2C] bg-[#EA1D2C]"
-                                    : "border-zinc-300"
-                                }`}
-                              >
-                                {currentRest.checkin_mode === "qrcode" && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                                )}
-                              </span>
-                            </div>
-                            <p className="text-xs text-zinc-600 mt-1">
-                              Valida desconto direto na mesa do restaurante e libera Giftback ao final.
-                            </p>
-                          </button>
+                                <div className="flex items-center justify-between text-xs font-bold">
+                                  <span>
+                                    {DIAS_SEMANA[Number(s.weekday)] ?? `Dia ${s.weekday}`} •{" "}
+                                    {s.start_hour}h–{s.end_hour}h
+                                  </span>
+                                  <span className="text-[#EA1D2C]">{s.idle_percent}% ocioso</span>
+                                </div>
+                                <div className="w-full h-2 bg-zinc-100 rounded-full overflow-hidden mt-2">
+                                  <div
+                                    className="h-full bg-[#EA1D2C] rounded-full"
+                                    style={{ width: `${Math.min(100, s.idle_percent)}%` }}
+                                  />
+                                </div>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
+
+                      <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="text-xs font-bold text-zinc-700">
+                            2. Desconto Desejado para testar o Guardrail:
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            {[15, 25, 40].map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setDesiredDiscount(preset)}
+                                className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                                  desiredDiscount === preset
+                                    ? "bg-zinc-900 text-white"
+                                    : "bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+                                }`}
+                              >
+                                {preset}%
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-4">
+                          <input
+                            type="range"
+                            min={5}
+                            max={60}
+                            value={desiredDiscount}
+                            onChange={(e) => setDesiredDiscount(Number(e.target.value))}
+                            className="w-full accent-[#EA1D2C] cursor-pointer"
+                          />
+                          <span className="text-xl font-extrabold text-zinc-900 w-16 text-right">
+                            {desiredDiscount}%
+                          </span>
+                        </div>
+
+                        {currentRest && (
+                          <div className="space-y-1.5">
+                            <div className="flex justify-between text-[11px] font-semibold text-zinc-500">
+                              <span>Unit Economics do Prato (100%)</span>
+                              <span>
+                                {willTriggerGuardrail ? (
+                                  <span className="text-amber-700 font-bold">
+                                    Excede teto ({effectiveCap}%) — Guardrail vai cortar!
+                                  </span>
+                                ) : (
+                                  <span className="text-emerald-700 font-bold">
+                                    Margem protegida
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            <div className="w-full h-3 rounded-full overflow-hidden flex bg-zinc-200">
+                              <div
+                                style={{ width: `${currentRest.cmv_percent}%` }}
+                                className="bg-zinc-700"
+                              />
+                              <div
+                                style={{
+                                  width: `${Math.min(
+                                    100 - currentRest.cmv_percent,
+                                    desiredDiscount
+                                  )}%`,
+                                }}
+                                className={willTriggerGuardrail ? "bg-amber-500" : "bg-[#EA1D2C]"}
+                              />
+                              <div
+                                style={{
+                                  width: `${Math.max(
+                                    0,
+                                    100 - currentRest.cmv_percent - desiredDiscount
+                                  )}%`,
+                                }}
+                                className="bg-emerald-500"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={handleGenerateCampaign}
+                        disabled={generatingCamp || !currentRest}
+                        className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
+                      >
+                        {generatingCamp
+                          ? "Gemini gerando oferta e Guardrail validando margem..."
+                          : "Gerar Oferta com IA e Publicar no App"}
+                      </button>
+
+                      {lastCampOutput && (
+                        <div className="p-5 rounded-2xl border-2 border-amber-300 bg-amber-50/80 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                              Auditoria do Guardrail
+                            </span>
+                            <span className="text-[11px] font-bold bg-white px-2.5 py-0.5 rounded-full border border-amber-200 text-zinc-700">
+                              Fonte: {lastCampOutput.ai_source}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-white p-3 rounded-xl border border-amber-200">
+                              <span className="text-[11px] text-zinc-500 block">Solicitado</span>
+                              <strong className="text-lg font-extrabold text-zinc-400 line-through">
+                                {lastCampOutput.guardrail.requested}%
+                              </strong>
+                            </div>
+                            <div className="bg-white p-3 rounded-xl border border-emerald-300">
+                              <span className="text-[11px] text-emerald-700 font-bold block">
+                                Aprovado pelo Código
+                              </span>
+                              <strong className="text-lg font-extrabold text-emerald-600">
+                                {lastCampOutput.guardrail.approved}% OFF
+                              </strong>
+                            </div>
+                          </div>
+
+                          {lastCampOutput.guardrail.applied && (
+                            <p className="text-xs font-bold text-amber-950 bg-amber-200/70 px-3 py-2 rounded-xl">
+                              Trava ativada: {lastCampOutput.guardrail.reasons.join(" • ")}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="pt-2 space-y-2.5">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                          Campanhas Ativas na Loja ({restCampaigns.length})
+                        </h4>
+                        {restCampaigns.map((c) => {
+                          const meta = parseCampaignMeta(c);
+                          return (
+                            <div
+                              key={c.id}
+                              className="flex items-center justify-between p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 gap-4"
+                            >
+                              <div className="space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="font-extrabold text-sm text-zinc-900">
+                                    {meta.cleanTitle}
+                                  </p>
+                                  {meta.kind === "event" && (
+                                    <span className="text-[10px] font-bold bg-blue-100 text-blue-900 px-2 py-0.5 rounded-full">
+                                      Evento Sazonal
+                                    </span>
+                                  )}
+                                  {meta.kind === "winback" && (
+                                    <span className="text-[10px] font-bold bg-purple-100 text-purple-900 px-2 py-0.5 rounded-full">
+                                      Reativação CRM
+                                    </span>
+                                  )}
+                                  {c.guardrail_applied && (
+                                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                                      Cortado de {c.ai_discount_percent}%
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-zinc-600">{c.description}</p>
+                              </div>
+                              <span className="bg-[#EA1D2C] text-white font-extrabold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap shadow-sm">
+                                {c.discount_percent}% OFF
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  </>
+                )}
+
+                {partnerSubTab === "events" && currentRest && currentPlaybook && (
+                  <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-6">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 pb-4">
+                      <div>
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
+                          Planejamento Sazonal & Grupos • {currentRest.name}
+                        </span>
+                        <h3 className="text-xl font-extrabold text-zinc-900 mt-0.5">
+                          Datas Comemorativas, Decoração & Confraternizações
+                        </h3>
+                        <p className="text-xs text-zinc-500 mt-1">
+                          A IA monta o pacote de atração, sugere a ambientação física do salão e publica no Calendário do Cliente.
+                        </p>
+                      </div>
+                      <span className="text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">
+                        Teto Seguro: {effectiveCap}%
+                      </span>
                     </div>
+
+                    {/* Season Selector */}
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-600 mb-2">
+                        1. Escolha a Data Comemorativa ou Sazonalidade:
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {(["dezembro", "namorados", "carnaval", "maes", "halloween"] as SeasonId[]).map(
+                          (sId) => {
+                            const s = SEASONS[sId];
+                            const selected = eventSeasonId === sId;
+                            return (
+                              <button
+                                key={sId}
+                                type="button"
+                                onClick={() => setEventSeasonId(sId)}
+                                className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+                                  selected
+                                    ? "border-[#EA1D2C] bg-[#FFF0F1]/60 ring-1 ring-[#EA1D2C]/30"
+                                    : "border-zinc-200 hover:bg-zinc-50"
+                                }`}
+                              >
+                                <span className="text-[10px] font-extrabold uppercase text-[#EA1D2C] block">
+                                  {s.monthLabel}
+                                </span>
+                                <span className="text-xs font-extrabold text-zinc-900 mt-0.5 block">
+                                  {s.label}
+                                </span>
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+                    </div>
+
+                    {/* AI Playbook for Decor + Group Invitation */}
+                    <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-zinc-900">
+                          Sugestão de Decoração & Experiência no Salão (IA)
+                        </span>
+                        <span className="text-[11px] font-bold text-[#EA1D2C]">
+                          {SEASONS[eventSeasonId].badge}
+                        </span>
+                      </div>
+                      <ul className="space-y-1.5 text-xs text-zinc-700">
+                        {currentPlaybook.decorChecklist.map((tip, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#EA1D2C] mt-1.5 shrink-0" />
+                            <span>{tip}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="pt-2 border-t border-zinc-200/80">
+                        <p className="text-[11px] font-bold text-zinc-500">
+                          Convite pronto para empresas e grupos (Confraternização):
+                        </p>
+                        <p className="text-xs italic text-zinc-800 bg-white p-3 rounded-xl border border-zinc-200 mt-1">
+                          &ldquo;{currentPlaybook.inviteMessage}&rdquo;
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Editable Event Package & Guardrail */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Data & Horário do Evento
+                        </label>
+                        <input
+                          type="text"
+                          value={eventDateLabel}
+                          onChange={(e) => setEventDateLabel(e.target.value)}
+                          className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Vagas / Lugares (Confraternização)
+                        </label>
+                        <input
+                          type="number"
+                          min={2}
+                          max={80}
+                          value={eventGroupSize}
+                          onChange={(e) => setEventGroupSize(Number(e.target.value))}
+                          className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Benefício Grupo (% OFF)
+                        </label>
+                        <input
+                          type="number"
+                          min={5}
+                          max={50}
+                          value={eventDiscount}
+                          onChange={(e) => setEventDiscount(Number(e.target.value))}
+                          className="w-full border border-zinc-200 rounded-xl px-3 py-2 text-xs font-semibold bg-[#F7F7F8]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Título do Evento no Calendário do Cliente
+                        </label>
+                        <input
+                          type="text"
+                          value={eventTitle}
+                          onChange={(e) => setEventTitle(e.target.value)}
+                          className="w-full border border-zinc-200 rounded-xl px-3.5 py-2.5 text-xs font-bold bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Descrição do Pacote & Decoração
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={eventDescription}
+                          onChange={(e) => setEventDescription(e.target.value)}
+                          className="w-full border border-zinc-200 rounded-xl px-3.5 py-2 text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handlePublishSeasonalEvent}
+                      disabled={publishingEvent}
+                      className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
+                    >
+                      {publishingEvent
+                        ? "Publicando no Calendário do Cliente..."
+                        : "Publicar Data Especial no Calendário do Cliente"}
+                    </button>
+
+                    {eventPublishedBanner && (
+                      <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-xs font-extrabold text-emerald-900">
+                          {eventPublishedBanner}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveSeason(eventSeasonId);
+                            setTab("user");
+                            setUserSubTab("calendar");
+                          }}
+                          className="text-xs font-extrabold bg-emerald-700 text-white px-3.5 py-2 rounded-xl hover:bg-emerald-800 transition cursor-pointer"
+                        >
+                          Ver no App do Cliente ↗
+                        </button>
+                      </div>
+                    )}
                   </section>
                 )}
 
-                {/* AI Campaign + Guardrail Simulator */}
-                <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
-                        Gemini Flash + Trava Determinística
+                {partnerSubTab === "winback" && currentRest && (
+                  <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-6">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 pb-4">
+                      <div>
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
+                          CRM Inteligente & Retenção • {currentRest.name}
+                        </span>
+                        <h3 className="text-xl font-extrabold text-zinc-900 mt-0.5">
+                          Resgate de Clientes Inativos & Leads da Região
+                        </h3>
+                        <p className="text-xs text-zinc-500 mt-1">
+                          Identifique quem parou de pedir ou leads locais e dispare um convite presencial com margem protegida.
+                        </p>
+                      </div>
+                      <span className="text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 rounded-full">
+                        Teto Seguro: {effectiveCap}%
                       </span>
-                      <h3 className="text-lg font-extrabold text-zinc-900 mt-0.5">
-                        Gerador de Campanha para Horário Ocioso
-                      </h3>
                     </div>
-                    <span className="text-xs font-bold bg-zinc-100 text-zinc-700 px-3 py-1 rounded-full">
-                      Teto seguro: {effectiveCap}%
-                    </span>
-                  </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-600 mb-2">
-                      1. Janela ociosa detectada no salão:
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {restSlots.map((s) => {
-                        const active = s.id === selectedSlotId;
+                    <div className="space-y-2.5">
+                      <label className="block text-xs font-bold text-zinc-600">
+                        1. Selecione a base de clientes perdidos ou leads:
+                      </label>
+                      {WINBACK_COHORTS.map((cohort) => {
+                        const selected = cohort.id === selectedCohortId;
                         return (
                           <button
-                            key={s.id}
+                            key={cohort.id}
                             type="button"
-                            onClick={() => setSelectedSlotId(s.id)}
-                            className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
-                              active
-                                ? "border-[#EA1D2C] bg-[#FFF0F1]/50"
-                                : "border-zinc-200 hover:border-zinc-300"
+                            onClick={() => {
+                              setSelectedCohortId(cohort.id);
+                              setWinbackCopy(cohort.defaultHook);
+                            }}
+                            className={`w-full p-4 rounded-2xl border text-left transition cursor-pointer ${
+                              selected
+                                ? "border-[#EA1D2C] bg-[#FFF0F1]/60"
+                                : "border-zinc-200 hover:bg-zinc-50"
                             }`}
                           >
-                            <div className="flex items-center justify-between text-xs font-bold">
-                              <span>
-                                {DIAS_SEMANA[Number(s.weekday)] ?? `Dia ${s.weekday}`} • {s.start_hour}h–{s.end_hour}h
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-zinc-900">
+                                {cohort.name}
                               </span>
-                              <span className="text-[#EA1D2C]">{s.idle_percent}% ocioso</span>
+                              <span className="text-[11px] font-extrabold bg-zinc-900 text-white px-2.5 py-0.5 rounded-full">
+                                {cohort.audienceSize} contatos
+                              </span>
                             </div>
-                            <div className="w-full h-2 bg-zinc-100 rounded-full overflow-hidden mt-2">
-                              <div
-                                className="h-full bg-[#EA1D2C] rounded-full"
-                                style={{ width: `${Math.min(100, s.idle_percent)}%` }}
-                              />
-                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-1">
+                              Segmento: <strong>{cohort.type}</strong> • Canal:{" "}
+                              {cohort.recommendedChannel}
+                            </p>
                           </button>
                         );
                       })}
                     </div>
-                  </div>
 
-                  <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-xs font-bold text-zinc-700">
-                        2. Desconto Desejado para testar o Guardrail:
-                      </label>
-                      <div className="flex items-center gap-1.5">
-                        {[15, 25, 40].map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setDesiredDiscount(preset)}
-                            className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-                              desiredDiscount === preset
-                                ? "bg-zinc-900 text-white"
-                                : "bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
-                            }`}
-                          >
-                            {preset}%
-                          </button>
-                        ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          2. Mensagem de Resgate gerada pela IA:
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={winbackCopy}
+                          onChange={(e) => setWinbackCopy(e.target.value)}
+                          className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-xs bg-[#F7F7F8] focus:bg-white outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-600 mb-1">
+                          Incentivo de Retorno (% OFF)
+                        </label>
+                        <input
+                          type="number"
+                          min={5}
+                          max={50}
+                          value={winbackDiscount}
+                          onChange={(e) => setWinbackDiscount(Number(e.target.value))}
+                          className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-extrabold bg-[#F7F7F8]"
+                        />
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-4">
-                      <input
-                        type="range"
-                        min={5}
-                        max={60}
-                        value={desiredDiscount}
-                        onChange={(e) => setDesiredDiscount(Number(e.target.value))}
-                        className="w-full accent-[#EA1D2C] cursor-pointer"
-                      />
-                      <span className="text-xl font-extrabold text-zinc-900 w-16 text-right">
-                        {desiredDiscount}%
-                      </span>
-                    </div>
+                    <button
+                      onClick={handlePublishWinback}
+                      disabled={publishingWinback}
+                      className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
+                    >
+                      {publishingWinback
+                        ? "Disparando campanha de reativação..."
+                        : `Disparar Resgate para ${currentCohort.audienceSize} Contatos e Publicar no App`}
+                    </button>
 
-                    {currentRest && (
-                      <div className="space-y-1.5">
-                        <div className="flex justify-between text-[11px] font-semibold text-zinc-500">
-                          <span>Unit Economics do Prato (100%)</span>
-                          <span>
-                            {willTriggerGuardrail ? (
-                              <span className="text-amber-700 font-bold">
-                                Excede teto ({effectiveCap}%) — Guardrail vai cortar!
-                              </span>
-                            ) : (
-                              <span className="text-emerald-700 font-bold">Margem protegida</span>
-                            )}
-                          </span>
-                        </div>
-                        <div className="w-full h-3 rounded-full overflow-hidden flex bg-zinc-200">
-                          <div
-                            style={{ width: `${currentRest.cmv_percent}%` }}
-                            className="bg-zinc-700"
-                          />
-                          <div
-                            style={{ width: `${Math.min(100 - currentRest.cmv_percent, desiredDiscount)}%` }}
-                            className={willTriggerGuardrail ? "bg-amber-500" : "bg-[#EA1D2C]"}
-                          />
-                          <div
-                            style={{
-                              width: `${Math.max(0, 100 - currentRest.cmv_percent - desiredDiscount)}%`,
-                            }}
-                            className="bg-emerald-500"
-                          />
-                        </div>
-                        <div className="flex flex-wrap gap-4 text-[11px] text-zinc-600 pt-0.5">
-                          <span className="flex items-center gap-1">
-                            <span className="w-2 h-2 rounded-full bg-zinc-700" /> CMV ({currentRest.cmv_percent}%)
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <span
-                              className={`w-2 h-2 rounded-full ${
-                                willTriggerGuardrail ? "bg-amber-500" : "bg-[#EA1D2C]"
-                              }`}
-                            />{" "}
-                            Desconto ({desiredDiscount}%)
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" /> Margem (
-                            {Math.max(0, 100 - currentRest.cmv_percent - desiredDiscount)}%)
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    onClick={handleGenerateCampaign}
-                    disabled={generatingCamp || !currentRest}
-                    className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
-                  >
-                    {generatingCamp
-                      ? "Gemini gerando oferta e Guardrail validando margem..."
-                      : "Gerar Oferta com IA e Publicar no App"}
-                  </button>
-
-                  {lastCampOutput && (
-                    <div className="p-5 rounded-2xl border-2 border-amber-300 bg-amber-50/80 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
-                          Auditoria do Guardrail
-                        </span>
-                        <span className="text-[11px] font-bold bg-white px-2.5 py-0.5 rounded-full border border-amber-200 text-zinc-700">
-                          Fonte: {lastCampOutput.ai_source}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="bg-white p-3 rounded-xl border border-amber-200">
-                          <span className="text-[11px] text-zinc-500 block">Solicitado</span>
-                          <strong className="text-lg font-extrabold text-zinc-400 line-through">
-                            {lastCampOutput.guardrail.requested}%
-                          </strong>
-                        </div>
-                        <div className="bg-white p-3 rounded-xl border border-emerald-300">
-                          <span className="text-[11px] text-emerald-700 font-bold block">
-                            Aprovado pelo Código
-                          </span>
-                          <strong className="text-lg font-extrabold text-emerald-600">
-                            {lastCampOutput.guardrail.approved}% OFF
-                          </strong>
-                        </div>
-                      </div>
-
-                      {lastCampOutput.guardrail.applied && (
-                        <p className="text-xs font-bold text-amber-950 bg-amber-200/70 px-3 py-2 rounded-xl">
-                          Trava ativada: {lastCampOutput.guardrail.reasons.join(" • ")}
+                    {winbackPublishedBanner && (
+                      <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-xs font-extrabold text-emerald-900">
+                          {winbackPublishedBanner}
                         </p>
-                      )}
-
-                      <div className="bg-white p-3.5 rounded-xl border border-zinc-200">
-                        <p className="font-extrabold text-sm text-zinc-900">{lastCampOutput.campaign.title}</p>
-                        <p className="text-xs text-zinc-600 mt-1">{lastCampOutput.campaign.description}</p>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="pt-2 space-y-2.5">
-                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
-                      Campanhas Ativas na Loja ({restCampaigns.length})
-                    </h4>
-                    {restCampaigns.length === 0 ? (
-                      <p className="text-xs text-zinc-400">Nenhuma campanha ativa no momento.</p>
-                    ) : (
-                      restCampaigns.map((c) => (
-                        <div
-                          key={c.id}
-                          className="flex items-center justify-between p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 gap-4"
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTab("user");
+                            setUserSubTab("winback");
+                          }}
+                          className="text-xs font-extrabold bg-emerald-700 text-white px-3.5 py-2 rounded-xl hover:bg-emerald-800 transition cursor-pointer"
                         >
-                          <div className="space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-extrabold text-sm text-zinc-900">{c.title}</p>
-                              {c.guardrail_applied && (
-                                <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
-                                  Cortado de {c.ai_discount_percent}%
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-zinc-600">{c.description}</p>
-                          </div>
-                          <span className="bg-[#EA1D2C] text-white font-extrabold text-xs px-3.5 py-2 rounded-xl whitespace-nowrap shadow-sm">
-                            {c.discount_percent}% OFF
-                          </span>
-                        </div>
-                      ))
+                          Ver no App do Cliente ↗
+                        </button>
+                      </div>
                     )}
-                  </div>
-                </section>
+                  </section>
+                )}
               </div>
 
-              {/* Right 4 cols: Live Salon Telemetry */}
+              {/* Right 4 cols: Live Telemetry */}
               <div className="lg:col-span-4 space-y-6">
                 <section className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-extrabold text-zinc-900">Check-ins em Tempo Real</h3>
-                    <span className="text-[11px] font-extrabold text-[#EA1D2C]">{checkins.length} registros</span>
+                    <span className="text-[11px] font-extrabold text-[#EA1D2C]">
+                      {checkins.length} registros
+                    </span>
                   </div>
 
                   <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
@@ -966,9 +1584,18 @@ export default function ComerForaApp() {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              {r && <RestaurantLogo id={r.id} name={r.name} cuisine={r.cuisine} size="sm" />}
+                              {r && (
+                                <RestaurantLogo
+                                  id={r.id}
+                                  name={r.name}
+                                  cuisine={r.cuisine}
+                                  size="sm"
+                                />
+                              )}
                               <div className="min-w-0">
-                                <p className="font-extrabold text-zinc-900 truncate">{r?.name || "Restaurante"}</p>
+                                <p className="font-extrabold text-zinc-900 truncate">
+                                  {r?.name || "Restaurante"}
+                                </p>
                                 <p className="text-zinc-500 truncate">
                                   {p?.name || "Cliente"} • {ck.party_size}p
                                 </p>
@@ -986,7 +1613,9 @@ export default function ComerForaApp() {
                           </div>
                           <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-1 border-t border-zinc-200/60">
                             <span className="uppercase font-bold text-zinc-700">{ck.mode}</span>
-                            <span>{ck.phone_masked ? `LGPD: ${ck.phone_masked}` : "Sem celular"}</span>
+                            <span>
+                              {ck.phone_masked ? `LGPD: ${ck.phone_masked}` : "Sem celular"}
+                            </span>
                             {ck.giftback_cents > 0 && (
                               <span className="font-extrabold text-[#EA1D2C]">
                                 +R$ {(ck.giftback_cents / 100).toFixed(2)}
@@ -1000,10 +1629,14 @@ export default function ComerForaApp() {
                 </section>
 
                 <section className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-3">
-                  <h3 className="text-sm font-extrabold text-zinc-900">Gatilhos de CRM Pós-Visita</h3>
+                  <h3 className="text-sm font-extrabold text-zinc-900">
+                    Gatilhos de CRM Pós-Visita
+                  </h3>
                   <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                     {feedbacks.length === 0 && (
-                      <p className="text-xs text-zinc-400 py-4 text-center">Nenhuma avaliação enviada ainda.</p>
+                      <p className="text-xs text-zinc-400 py-4 text-center">
+                        Nenhuma avaliação enviada ainda.
+                      </p>
                     )}
                     {feedbacks.slice(0, 10).map((fb) => (
                       <div
@@ -1012,9 +1645,13 @@ export default function ComerForaApp() {
                       >
                         <div className="flex items-center justify-between font-bold">
                           <span className="text-amber-500">{"★".repeat(fb.rating)}</span>
-                          <span className="capitalize text-zinc-500 text-[11px]">{fb.sentiment}</span>
+                          <span className="capitalize text-zinc-500 text-[11px]">
+                            {fb.sentiment}
+                          </span>
                         </div>
-                        {fb.comment && <p className="text-zinc-700 italic">&ldquo;{fb.comment}&rdquo;</p>}
+                        {fb.comment && (
+                          <p className="text-zinc-700 italic">&ldquo;{fb.comment}&rdquo;</p>
+                        )}
                         <p className="text-[#EA1D2C] font-bold bg-[#FFF0F1] px-2.5 py-1.5 rounded-xl text-[11px]">
                           {fb.action}
                         </p>
@@ -1026,21 +1663,52 @@ export default function ComerForaApp() {
             </div>
           </>
         ) : (
-          /* CONSUMER APP VIEW — MULTI-ITINERARY + MAPS + LIVE QUEUE */
+          /* CONSUMER APP VIEW — CONCIERGE + SEASONAL CALENDAR + WIN-BACK CLUB */
           <>
-            {/* Red iFood Hero Banner with Large Client Sticker */}
-            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#EA1D2C] via-[#D41423] to-[#990B16] text-white p-6 sm:p-8 shadow-xl">
+            {/* Dynamic Seasonal Hero Banner */}
+            <section
+              className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${currentSeasonTheme.heroGradient} text-white p-6 sm:p-8 shadow-xl transition-all duration-500`}
+            >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
-                  <div className="inline-flex items-center gap-2 bg-black/20 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-extrabold">
-                    <span>iFood Comer Fora • Roteiros & Experiências Presenciais</span>
+                  <div className="inline-flex items-center gap-2 bg-black/25 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-extrabold">
+                    <span>
+                      iFood Comer Fora • {currentSeasonTheme.badge} ({currentSeasonTheme.monthLabel})
+                    </span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                    Qual é o seu roteiro para comer fora hoje?
+                    {activeSeason === "dezembro"
+                      ? "Reserve sua confraternização de fim de ano com clima natalino"
+                      : activeSeason === "namorados"
+                        ? "Noite especial a dois com ambientação romântica e benefício"
+                        : "Qual é o seu roteiro para comer fora hoje?"}
                   </h1>
-                  <p className="text-sm sm:text-base text-red-100 leading-relaxed">
-                    Almoço entre reuniões, jantar a dois, happy hour com amigos ou passeio no shopping: veja a lotação em tempo real, trace a rota no mapa e desbloqueie seu benefício no salão.
+                  <p className="text-sm sm:text-base text-white/90 leading-relaxed">
+                    Explore roteiros do dia a dia, confira o calendário de datas comemorativas com ambientação temática ou resgate seus convites VIP de retorno.
                   </p>
+
+                  {/* Quick Theme Switcher Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[11px] font-bold text-white/75 mr-1">
+                      Clima do site:
+                    </span>
+                    {(
+                      ["default", "dezembro", "namorados", "carnaval", "maes", "halloween"] as SeasonId[]
+                    ).map((sId) => (
+                      <button
+                        key={sId}
+                        type="button"
+                        onClick={() => setActiveSeason(sId)}
+                        className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full transition cursor-pointer ${
+                          activeSeason === sId
+                            ? "bg-white text-zinc-950 shadow"
+                            : "bg-black/25 text-white hover:bg-black/40"
+                        }`}
+                      >
+                        {SEASONS[sId].monthLabel}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <LargeStickerCard
@@ -1051,249 +1719,360 @@ export default function ComerForaApp() {
               </div>
             </section>
 
-            {/* Quick Storefront Strip of Available Restaurants with Address + Live Queue */}
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
-                  Restaurantes Participantes no Comer Fora
-                </h2>
-                <span className="text-xs font-semibold text-zinc-400">Lotação e localização ao vivo</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                {restaurants.map((r) => {
-                  const activeCamp = campaigns.find((c) => c.restaurant_id === r.id);
-                  const loc = getRestaurantLocation(r.id, r.name);
-                  const queue = getQueueForRestaurant(r.id);
-                  return (
-                    <div
-                      key={r.id}
-                      className="bg-white p-3.5 rounded-2xl border border-[#E5E5E8] shadow-sm flex flex-col justify-between gap-2.5"
-                    >
-                      <div className="flex items-center gap-3">
-                        <RestaurantLogo id={r.id} name={r.name} cuisine={r.cuisine} size="sm" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-extrabold text-zinc-900 truncate">{r.name}</p>
-                          <p className="text-[11px] text-zinc-500 truncate">{loc.neighborhood}</p>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5 pt-2 border-t border-zinc-100">
-                        <span
-                          className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                            queue.isFree
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-amber-50 text-amber-800"
-                          }`}
-                        >
-                          {queue.label}
-                        </span>
-                        <div className="flex items-center justify-between">
-                          {activeCamp ? (
-                            <span className="text-[10px] font-extrabold text-[#EA1D2C]">
-                              Até {activeCamp.discount_percent}% OFF
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-zinc-400">
-                              Ticket R$ {Number(r.avg_ticket).toFixed(0)}
-                            </span>
-                          )}
-                          <a
-                            href={loc.directionsUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[10px] font-extrabold text-blue-600 hover:underline"
-                          >
-                            Ver mapa ↗
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
+            {/* Consumer Sub-Navigation Tabs */}
+            <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-[#E5E5E8] shadow-sm">
+              <button
+                onClick={() => setUserSubTab("concierge")}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  userSubTab === "concierge"
+                    ? "bg-[#EA1D2C] text-white shadow-sm"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                1. Concierge & Roteiros
+              </button>
+              <button
+                onClick={() => setUserSubTab("calendar")}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-2 ${
+                  userSubTab === "calendar"
+                    ? "bg-[#EA1D2C] text-white shadow-sm"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                <span>2. Calendário & Datas Especiais</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] bg-black/15">
+                  {allCalendarEvents.length} eventos
+                </span>
+              </button>
+              <button
+                onClick={() => setUserSubTab("winback")}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-2 ${
+                  userSubTab === "winback"
+                    ? "bg-[#EA1D2C] text-white shadow-sm"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                <span>3. Convites VIP & Reativação</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] bg-black/15">
+                  {winbackCampaigns.length} ofertas
+                </span>
+              </button>
+            </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Left 7 cols: Concierge Search + Rich Restaurant Storefront Cards */}
+              {/* Left 7 cols */}
               <div className="lg:col-span-7 space-y-6">
-                <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                        Quem está pedindo (Persona)
-                      </label>
-                      <select
-                        value={selectedPersonaId}
-                        onChange={(e) => setSelectedPersonaId(e.target.value)}
-                        className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                {userSubTab === "concierge" && (
+                  <>
+                    <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                            Quem está pedindo (Persona)
+                          </label>
+                          <select
+                            value={selectedPersonaId}
+                            onChange={(e) => setSelectedPersonaId(e.target.value)}
+                            className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                          >
+                            {personas.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} ({p.profile})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                            Região ou Polo (Opcional)
+                          </label>
+                          <select
+                            value={selectedMallId}
+                            onChange={(e) => setSelectedMallId(e.target.value)}
+                            className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                          >
+                            <option value="">
+                              Todos os roteiros (Rua, Escritório e Shoppings)
+                            </option>
+                            {malls.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name} — {m.neighborhood}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                          Conte seu roteiro ou ocasião
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={planText}
+                          onChange={(e) => setPlanText(e.target.value)}
+                          placeholder="Ex: Quero um almoço rápido perto do trabalho, um jantar romântico ou confraternização..."
+                          className="w-full border border-zinc-200 rounded-2xl px-4 py-3 text-sm bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                        />
+                        <div className="flex flex-wrap gap-2 mt-2.5">
+                          {[
+                            "Almoço executivo rápido entre reuniões",
+                            "Confraternização de fim de ano com a equipe",
+                            "Jantar especial a dois hoje à noite",
+                            "Happy hour com amigos pós-expediente",
+                            "Cinema às 16h + lanche no shopping",
+                          ].map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() => setPlanText(chip)}
+                              className="text-xs font-bold bg-[#F7F7F8] hover:bg-[#FFF0F1] hover:text-[#EA1D2C] border border-zinc-200 px-3 py-1.5 rounded-full transition cursor-pointer"
+                            >
+                              {chip}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={handleRecommend}
+                        disabled={recommending}
+                        className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
                       >
-                        {personas.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.profile})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                        {recommending
+                          ? "Concierge IA analisando roteiro e benefícios..."
+                          : "Encontrar Restaurantes Agora"}
+                      </button>
+                    </section>
 
-                    <div>
-                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                        Região ou Polo (Opcional)
-                      </label>
-                      <select
-                        value={selectedMallId}
-                        onChange={(e) => setSelectedMallId(e.target.value)}
-                        className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
-                      >
-                        <option value="">Todos os roteiros (Rua, Escritório e Shoppings)</option>
-                        {malls.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} — {m.neighborhood}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                    {recommendations.length > 0 && (
+                      <section className="space-y-4">
+                        <div className="flex items-center justify-between px-1">
+                          <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
+                            Sugestões Personalizadas ({recommendations.length})
+                          </h2>
+                          {recSource && (
+                            <span className="text-[11px] font-bold text-zinc-400">
+                              Ranking: {recSource}
+                            </span>
+                          )}
+                        </div>
 
-                  <div>
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                      Conte seu roteiro ou ocasião
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={planText}
-                      onChange={(e) => setPlanText(e.target.value)}
-                      placeholder="Ex: Quero um almoço rápido perto do trabalho, um jantar romântico ou comer antes do cinema no shopping..."
-                      className="w-full border border-zinc-200 rounded-2xl px-4 py-3 text-sm bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
-                    />
-                    <div className="flex flex-wrap gap-2 mt-2.5">
-                      {[
-                        "Almoço executivo rápido entre reuniões",
-                        "Jantar especial a dois hoje à noite",
-                        "Happy hour com amigos pós-expediente",
-                        "Almoço em família no fim de semana",
-                        "Cinema às 16h + lanche no shopping",
-                      ].map((chip) => (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() => setPlanText(chip)}
-                          className="text-xs font-bold bg-[#F7F7F8] hover:bg-[#FFF0F1] hover:text-[#EA1D2C] border border-zinc-200 px-3 py-1.5 rounded-full transition cursor-pointer"
-                        >
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                        {recommendations.map((rec, index) => {
+                          const loc = getRestaurantLocation(
+                            rec.restaurant.id,
+                            rec.restaurant.name
+                          );
+                          const queue = getQueueForRestaurant(rec.restaurant.id);
+                          return (
+                            <div
+                              key={rec.restaurant.id}
+                              className={`bg-white rounded-3xl border overflow-hidden transition-all ${
+                                activeRec?.restaurant.id === rec.restaurant.id
+                                  ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
+                                  : "border-[#E5E5E8] shadow-sm hover:shadow-md"
+                              }`}
+                            >
+                              <RestaurantStorefrontHeader
+                                id={rec.restaurant.id}
+                                name={rec.restaurant.name}
+                                cuisine={rec.restaurant.cuisine}
+                                badgeText={
+                                  rec.customer_discount > 0
+                                    ? `${rec.customer_discount}% OFF no Salão`
+                                    : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
+                                }
+                              />
 
-                  <button
-                    onClick={handleRecommend}
-                    disabled={recommending}
-                    className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
-                  >
-                    {recommending ? "Concierge IA analisando roteiro e benefícios..." : "Encontrar Restaurantes Agora"}
-                  </button>
-                </section>
+                              <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="space-y-2.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {index === 0 && (
+                                      <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
+                                        Melhor Escolha IA
+                                      </span>
+                                    )}
+                                    <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                      {rec.match_score}% Match
+                                    </span>
+                                    <span
+                                      className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
+                                        queue.isFree
+                                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                          : "bg-amber-50 text-amber-800 border-amber-200"
+                                      }`}
+                                    >
+                                      {queue.label}
+                                    </span>
+                                  </div>
 
-                {/* Results List with Address, Google Maps Link & Live Queue */}
-                {recommendations.length > 0 && (
+                                  <p className="text-xs font-bold text-zinc-600">
+                                    {loc.address} •{" "}
+                                    <span className="text-zinc-400 font-semibold">
+                                      {loc.reference}
+                                    </span>
+                                  </p>
+
+                                  <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
+                                    {rec.reason}
+                                  </p>
+
+                                  <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
+                                    <span className="text-zinc-500">Sugestão do chef:</span>{" "}
+                                    <strong className="text-zinc-900">{rec.suggested_dish}</strong>
+                                  </div>
+                                </div>
+
+                                <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
+                                  <button
+                                    onClick={() => {
+                                      setActiveRec(rec);
+                                      setLastCheckin(null);
+                                      setLastFeedback(null);
+                                    }}
+                                    className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
+                                  >
+                                    Ir para o Salão
+                                  </button>
+                                  <a
+                                    href={loc.directionsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="bg-[#F7F7F8] hover:bg-blue-50 text-blue-700 border border-zinc-200 hover:border-blue-200 text-xs font-extrabold px-4 py-2.5 rounded-2xl text-center whitespace-nowrap transition"
+                                  >
+                                    Como chegar ↗
+                                  </a>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </section>
+                    )}
+                  </>
+                )}
+
+                {userSubTab === "calendar" && (
                   <section className="space-y-4">
-                    <div className="flex items-center justify-between px-1">
-                      <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
-                        Sugestões Personalizadas ({recommendations.length})
-                      </h2>
-                      {recSource && (
-                        <span className="text-[11px] font-bold text-zinc-400">Ranking: {recSource}</span>
-                      )}
-                    </div>
+                    <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
+                            Agenda Sazonal & Reservas de Grupo
+                          </span>
+                          <h2 className="text-lg font-extrabold text-zinc-900">
+                            Calendário de Datas Comemorativas
+                          </h2>
+                        </div>
+                        <span className="text-xs text-zinc-500">
+                          Clique em uma data para ativar o clima temático
+                        </span>
+                      </div>
 
-                    {recommendations.map((rec, index) => {
-                      const loc = getRestaurantLocation(rec.restaurant.id, rec.restaurant.name);
-                      const queue = getQueueForRestaurant(rec.restaurant.id);
-                      return (
-                        <div
-                          key={rec.restaurant.id}
-                          className={`bg-white rounded-3xl border overflow-hidden transition-all ${
-                            activeRec?.restaurant.id === rec.restaurant.id
-                              ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
-                              : "border-[#E5E5E8] shadow-sm hover:shadow-md"
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCalendarFilterSeason("all");
+                            setActiveSeason("default");
+                          }}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                            calendarFilterSeason === "all"
+                              ? "bg-zinc-900 text-white"
+                              : "bg-[#F7F7F8] text-zinc-700 hover:bg-zinc-200"
                           }`}
                         >
-                          <RestaurantStorefrontHeader
-                            id={rec.restaurant.id}
-                            name={rec.restaurant.name}
-                            cuisine={rec.restaurant.cuisine}
-                            badgeText={
-                              rec.customer_discount > 0
-                                ? `${rec.customer_discount}% OFF no Salão`
-                                : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
-                            }
-                          />
+                          Todas as Datas
+                        </button>
+                        {(
+                          ["dezembro", "namorados", "carnaval", "maes", "halloween"] as SeasonId[]
+                        ).map((sId) => (
+                          <button
+                            key={sId}
+                            type="button"
+                            onClick={() => {
+                              setCalendarFilterSeason(sId);
+                              setActiveSeason(sId);
+                            }}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                              calendarFilterSeason === sId
+                                ? "bg-[#EA1D2C] text-white shadow-sm"
+                                : "bg-[#F7F7F8] text-zinc-700 hover:bg-[#FFF0F1] hover:text-[#EA1D2C]"
+                            }`}
+                          >
+                            {SEASONS[sId].monthLabel} • {SEASONS[sId].label.split("&")[0]}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="space-y-2.5">
-                              <div className="flex flex-wrap items-center gap-2">
-                                {index === 0 && (
-                                  <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
-                                    Melhor Escolha IA
-                                  </span>
-                                )}
-                                <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                                  {rec.match_score}% Match
+                    {filteredCalendarEvents.map((ev) => {
+                      const seasonCfg = SEASONS[ev.seasonId];
+                      const loc = getRestaurantLocation(ev.restaurantId, ev.restaurantName);
+                      return (
+                        <div
+                          key={ev.id}
+                          className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden"
+                        >
+                          <div
+                            className={`px-5 py-3 bg-gradient-to-r ${seasonCfg.heroGradient} text-white flex flex-wrap items-center justify-between gap-2`}
+                          >
+                            <div className="flex items-center gap-2 text-xs font-extrabold">
+                              <span>{ev.dateLabel}</span>
+                              {ev.isPartnerPublished && (
+                                <span className="bg-white text-zinc-950 text-[10px] px-2 py-0.5 rounded-full">
+                                  Publicado pelo Parceiro
                                 </span>
-                                <span
-                                  className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
-                                    queue.isFree
-                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                      : "bg-amber-50 text-amber-800 border-amber-200"
-                                  }`}
-                                >
-                                  {queue.label}
-                                </span>
-                              </div>
+                              )}
+                            </div>
+                            <span className="text-xs font-extrabold bg-black/25 px-3 py-0.5 rounded-full">
+                              {ev.availableSpots} vagas • {ev.discountPercent}% OFF
+                            </span>
+                          </div>
 
-                              <p className="text-xs font-bold text-zinc-600">
-                                {loc.address} • <span className="text-zinc-400 font-semibold">{loc.reference}</span>
-                              </p>
-
-                              <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">{rec.reason}</p>
-
-                              <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
-                                <span className="text-zinc-500">Sugestão do chef:</span>{" "}
-                                <strong className="text-zinc-900">{rec.suggested_dish}</strong>
-                              </div>
-
-                              <div className="pt-0.5 flex flex-wrap items-center gap-2">
-                                {rec.is_incremental ? (
-                                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                                    Cliente novo no salão (0 pedidos delivery/30d) • Benefício integral
-                                  </span>
-                                ) : (
-                                  <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                                    Anticanibalização: {rec.orders_30d} pedido(s) delivery/30d
-                                  </span>
-                                )}
+                          <div className="p-5 space-y-3">
+                            <div className="flex items-start justify-between gap-4">
+                              <div className="flex items-center gap-3">
+                                <RestaurantLogo
+                                  id={ev.restaurantId}
+                                  name={ev.restaurantName}
+                                  cuisine={ev.title}
+                                  size="sm"
+                                />
+                                <div>
+                                  <h3 className="font-extrabold text-base text-zinc-900">
+                                    {ev.title}
+                                  </h3>
+                                  <p className="text-xs font-semibold text-zinc-500">
+                                    {ev.restaurantName} • {loc.address}
+                                  </p>
+                                </div>
                               </div>
                             </div>
 
-                            <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
+                            <p className="text-xs sm:text-sm text-zinc-700">{ev.description}</p>
+
+                            <div className="p-3 rounded-2xl bg-[#F7F7F8] border border-zinc-200 text-xs text-zinc-700">
+                              <strong className="text-zinc-900">Ambientação do salão:</strong>{" "}
+                              {ev.decorHighlight}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                               <button
-                                onClick={() => {
-                                  setActiveRec(rec);
-                                  setLastCheckin(null);
-                                  setLastFeedback(null);
-                                }}
-                                className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
+                                type="button"
+                                onClick={() => setActiveSeason(ev.seasonId)}
+                                className="text-xs font-extrabold text-zinc-700 hover:text-[#EA1D2C] underline cursor-pointer"
                               >
-                                Ir para o Salão
+                                Visualizar clima de {seasonCfg.monthLabel} no site
                               </button>
-                              <a
-                                href={loc.directionsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="bg-[#F7F7F8] hover:bg-blue-50 text-blue-700 border border-zinc-200 hover:border-blue-200 text-xs font-extrabold px-4 py-2.5 rounded-2xl text-center whitespace-nowrap transition"
+                              <button
+                                type="button"
+                                onClick={() => handleSelectCalendarEventForCheckin(ev)}
+                                className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-2.5 rounded-2xl shadow-sm transition cursor-pointer"
                               >
-                                Como chegar ↗
-                              </a>
+                                Reservar & Ir para o Salão
+                              </button>
                             </div>
                           </div>
                         </div>
@@ -1301,9 +2080,91 @@ export default function ComerForaApp() {
                     })}
                   </section>
                 )}
+
+                {userSubTab === "winback" && (
+                  <section className="space-y-4">
+                    <div className="bg-white p-5 rounded-3xl border border-[#E5E5E8] shadow-sm">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
+                        Clube de Retorno & Boas-Vindas
+                      </span>
+                      <h2 className="text-lg font-extrabold text-zinc-900 mt-0.5">
+                        Convites Exclusivos dos Restaurantes para Você
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-1">
+                        Campanhas de reativação e boas-vindas criadas pelos parceiros no portal refletem aqui em tempo real.
+                      </p>
+                    </div>
+
+                    {winbackCampaigns.length === 0 ? (
+                      <div className="bg-white p-8 rounded-3xl border border-[#E5E5E8] text-center space-y-3">
+                        <p className="text-sm font-extrabold text-zinc-900">
+                          Nenhum convite de reativação publicado ainda
+                        </p>
+                        <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                          Vá em <strong>Portal do Parceiro &rarr; Reativação &amp; Leads (Win-back)</strong>, dispare uma campanha para clientes inativos e ela aparecerá aqui automaticamente.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTab("partner");
+                            setPartnerSubTab("winback");
+                          }}
+                          className="bg-zinc-900 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl cursor-pointer"
+                        >
+                          Criar Campanha de Reativação no Parceiro
+                        </button>
+                      </div>
+                    ) : (
+                      winbackCampaigns.map((item) => {
+                        const rest = item.restaurant!;
+                        const loc = getRestaurantLocation(rest.id, rest.name);
+                        return (
+                          <div
+                            key={item.raw.id}
+                            className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden"
+                          >
+                            <RestaurantStorefrontHeader
+                              id={rest.id}
+                              name={rest.name}
+                              cuisine={rest.cuisine}
+                              badgeText={`${item.raw.discount_percent}% OFF VIP`}
+                            />
+                            <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                              <div className="space-y-2">
+                                <span className="inline-block text-[10px] font-extrabold uppercase bg-purple-100 text-purple-900 px-2.5 py-0.5 rounded-full">
+                                  Convite de Reativação CRM
+                                </span>
+                                <h3 className="font-extrabold text-base text-zinc-900">
+                                  {item.meta.cleanTitle}
+                                </h3>
+                                <p className="text-xs text-zinc-700">{item.raw.description}</p>
+                                <p className="text-xs font-semibold text-zinc-500">
+                                  {loc.address}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSelectWinbackForCheckin({
+                                    raw: item.raw,
+                                    meta: item.meta,
+                                    restaurant: rest,
+                                  })
+                                }
+                                className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
+                              >
+                                Resgatar no Salão
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </section>
+                )}
               </div>
 
-              {/* Right 5 cols: Salon Experience Simulator with Google Maps Widget + Live Queue */}
+              {/* Right 5 cols: Salon Experience Simulator + Google Maps + Queue */}
               <div className="lg:col-span-5">
                 {activeRec && activeRecLocation && activeRecQueue ? (
                   <section className="bg-white rounded-3xl border-2 border-[#EA1D2C] shadow-xl overflow-hidden sticky top-24">
@@ -1315,7 +2176,6 @@ export default function ComerForaApp() {
                     />
 
                     <div className="p-6 space-y-4">
-                      {/* Live Queue & Occupancy Status Bar */}
                       <div
                         className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
                           activeRecQueue.isFree
@@ -1329,12 +2189,13 @@ export default function ComerForaApp() {
                         </div>
                         <span
                           className={`w-3 h-3 rounded-full shrink-0 ${
-                            activeRecQueue.isFree ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+                            activeRecQueue.isFree
+                              ? "bg-emerald-500 animate-pulse"
+                              : "bg-amber-500"
                           }`}
                         />
                       </div>
 
-                      {/* Embedded Google Maps Widget + Directions Link */}
                       <GoogleMapsWidget
                         restaurantName={activeRec.restaurant.name}
                         location={activeRecLocation}
@@ -1376,10 +2237,12 @@ export default function ComerForaApp() {
                               >
                                 -
                               </button>
-                              <span className="font-extrabold text-base w-8 text-center">{partySize}</span>
+                              <span className="font-extrabold text-base w-8 text-center">
+                                {partySize}
+                              </span>
                               <button
                                 type="button"
-                                onClick={() => setPartySize(Math.min(12, partySize + 1))}
+                                onClick={() => setPartySize(Math.min(30, partySize + 1))}
                                 className="w-10 h-10 rounded-xl border border-zinc-200 font-extrabold text-lg hover:bg-zinc-50 cursor-pointer"
                               >
                                 +
@@ -1433,7 +2296,8 @@ export default function ComerForaApp() {
                               </span>
                             </div>
                             <p className="text-sm font-extrabold text-emerald-950">
-                              Benefício ativo: {lastCheckin.applied_discount}% OFF para {lastCheckin.checkin.party_size} pessoa(s)
+                              Benefício ativo: {lastCheckin.applied_discount}% OFF para{" "}
+                              {lastCheckin.checkin.party_size} pessoa(s)
                             </p>
                             {lastCheckin.checkin.phone_masked && (
                               <p className="text-xs text-emerald-700">
@@ -1482,7 +2346,9 @@ export default function ComerForaApp() {
                               disabled={sendingFeedback}
                               className="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-extrabold py-3 rounded-2xl text-xs transition cursor-pointer"
                             >
-                              {sendingFeedback ? "Calculando Giftback..." : "Enviar Avaliação e Desbloquear Giftback"}
+                              {sendingFeedback
+                                ? "Calculando Giftback..."
+                                : "Enviar Avaliação e Desbloquear Giftback"}
                             </button>
                           </div>
 
@@ -1511,20 +2377,20 @@ export default function ComerForaApp() {
                 ) : (
                   <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-3">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
-                      Passo a Passo da Experiência
+                      Guia Rápido da Experiência
                     </span>
                     <h3 className="text-base font-extrabold text-zinc-900">
-                      Teste o ciclo completo B2C
+                      Explore os 3 fluxos do App do Cliente
                     </h3>
                     <ol className="text-xs text-zinc-600 space-y-2.5 list-decimal list-inside leading-relaxed">
                       <li>
-                        Escolha uma persona no topo para comparar quem tem <strong>0 pedidos no delivery</strong> com quem já pede sempre.
+                        <strong>Concierge &amp; Roteiros:</strong> Descreva qualquer ocasião em texto livre e veja o ranking da IA, lotação e mapa.
                       </li>
                       <li>
-                        Selecione um dos roteiros, confira o <strong>visor de lotação</strong> e clique em <strong>Encontrar Restaurantes Agora</strong>.
+                        <strong>Calendário &amp; Datas Especiais:</strong> Clique em <strong>Dezembro</strong> ou <strong>Junho</strong> para ver o site mudar de clima (neve ou corações) e reservar eventos publicados pelo parceiro.
                       </li>
                       <li>
-                        Clique em <strong>Ir para o Salão</strong> para abrir o <strong>widget do Google Maps</strong>, fazer check-in e resgatar seu Giftback.
+                        <strong>Convites VIP &amp; Reativação:</strong> Resgate as campanhas de Win-back disparadas pelo restaurante e faça check-in no salão.
                       </li>
                     </ol>
                   </section>
