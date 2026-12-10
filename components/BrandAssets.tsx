@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import type { RestaurantLocation } from "@/lib/restaurantMeta";
 
 export function IFoodTopLogo() {
   const [imgFailed, setImgFailed] = useState(false);
@@ -45,10 +46,7 @@ export function IFoodTopLogo() {
         strokeWidth="8"
         strokeLinecap="round"
       />
-      <path
-        d="M104 63H123V82"
-        fill="#EA1D2C"
-      />
+      <path d="M104 63H123V82" fill="#EA1D2C" />
     </svg>
   );
 }
@@ -282,6 +280,45 @@ export function RestaurantStorefrontHeader({
           {badgeText}
         </span>
       )}
+    </div>
+  );
+}
+
+export function GoogleMapsWidget({
+  restaurantName,
+  location,
+}: {
+  restaurantName: string;
+  location: RestaurantLocation;
+}) {
+  return (
+    <div className="rounded-2xl border border-zinc-200 bg-[#F7F7F8] overflow-hidden">
+      <div className="relative h-36 w-full bg-zinc-200">
+        <iframe
+          title={`Mapa de ${restaurantName}`}
+          src={location.embedUrl}
+          className="w-full h-full border-0"
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+        />
+      </div>
+      <div className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border-t border-zinc-200/80">
+        <div className="min-w-0">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+            Localização • {location.reference}
+          </p>
+          <p className="text-xs font-bold text-zinc-800 truncate mt-0.5">{location.address}</p>
+        </div>
+        <a
+          href={location.directionsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold whitespace-nowrap shadow-sm transition shrink-0"
+        >
+          <span>Abrir Rota</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
     </div>
   );
 }

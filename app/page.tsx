@@ -5,8 +5,10 @@ import {
   IFoodTopLogo,
   RestaurantLogo,
   RestaurantStorefrontHeader,
+  GoogleMapsWidget,
   RealisticQrCode,
 } from "@/components/BrandAssets";
+import { getRestaurantLocation, getSalonQueueStatus } from "@/lib/restaurantMeta";
 
 type Mall = { id: string; name: string; neighborhood: string };
 type Restaurant = {
@@ -218,9 +220,27 @@ export default function ComerForaApp() {
     loadState();
   }, [loadState]);
 
+  const getQueueForRestaurant = useCallback(
+    (restId: string) => {
+      const hasCamp = campaigns.some((c) => c.restaurant_id === restId && c.status === "active");
+      const rSlots = slots.filter((s) => s.restaurant_id === restId);
+      const maxIdle = rSlots.reduce((max, s) => Math.max(max, Number(s.idle_percent || 0)), 0);
+      const liveCount = checkins.filter((ck) => ck.restaurant_id === restId).length;
+      return getSalonQueueStatus({
+        restaurantId: restId,
+        hasActiveCampaign: hasCamp,
+        maxIdlePercent: maxIdle,
+        liveCheckinsCount: liveCount,
+      });
+    },
+    [campaigns, slots, checkins]
+  );
+
   const currentRest = restaurants.find((r) => r.id === selectedRestId) || restaurants[0];
   const restSlots = slots.filter((s) => s.restaurant_id === currentRest?.id);
   const restCampaigns = campaigns.filter((c) => c.restaurant_id === currentRest?.id);
+  const currentRestLocation = currentRest ? getRestaurantLocation(currentRest.id, currentRest.name) : null;
+  const currentRestQueue = currentRest ? getQueueForRestaurant(currentRest.id) : null;
 
   const marginCeiling = currentRest
     ? Math.max(0, 100 - Number(currentRest.cmv_percent) - Number(currentRest.min_margin_percent))
@@ -382,6 +402,9 @@ export default function ComerForaApp() {
   const incrementalPct = totalCheckins > 0 ? Math.round((incrementalCount / totalCheckins) * 100) : 0;
   const totalGiftback = checkins.reduce((acc, c) => acc + Number(c.giftback_cents || 0), 0) / 100;
 
+  const activeRecLocation = activeRec ? getRestaurantLocation(activeRec.restaurant.id, activeRec.restaurant.name) : null;
+  const activeRecQueue = activeRec ? getQueueForRestaurant(activeRec.restaurant.id) : null;
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F7F7F8] flex flex-col items-center justify-center gap-4">
@@ -528,7 +551,8 @@ export default function ComerForaApp() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
                 {restaurants.map((r) => {
-                  const mall = malls.find((m) => m.id === r.mall_id);
+                  const loc = getRestaurantLocation(r.id, r.name);
+                  const queue = getQueueForRestaurant(r.id);
                   const isSelected = r.id === currentRest?.id;
                   return (
                     <button
@@ -558,8 +582,9 @@ export default function ComerForaApp() {
                         </span>
                       </div>
                       <p className="font-extrabold text-sm text-zinc-900 truncate">{r.name}</p>
-                      <p className="text-xs text-zinc-500 truncate mt-0.5">{mall?.neighborhood || mall?.name || r.cuisine}</p>
-                      <div className="mt-3 pt-2.5 border-t border-zinc-100 flex items-center justify-between text-[11px] font-bold">
+                      <p className="text-xs text-zinc-500 truncate mt-0.5">{loc.neighborhood}</p>
+                      <p className="text-[11px] font-bold text-zinc-600 truncate mt-1">{queue.label}</p>
+                      <div className="mt-2.5 pt-2 border-t border-zinc-100 flex items-center justify-between text-[11px] font-bold">
                         <span className="text-[#EA1D2C]">Teto {r.salon_discount_cap}%</span>
                         <span className="text-zinc-500">CMV {r.cmv_percent}%</span>
                       </div>
@@ -572,7 +597,7 @@ export default function ComerForaApp() {
             {/* Main Partner Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-8 space-y-6">
-                {currentRest && (
+                {currentRest && currentRestLocation && currentRestQueue && (
                   <section className="bg-white rounded-3xl border border-[#E5E5E8] shadow-sm overflow-hidden">
                     <RestaurantStorefrontHeader
                       id={currentRest.id}
@@ -593,8 +618,22 @@ export default function ComerForaApp() {
                           <div>
                             <h3 className="text-lg font-extrabold text-zinc-900">{currentRest.name}</h3>
                             <p className="text-xs font-medium text-zinc-500">
-                              {currentRest.cuisine} • CMV {currentRest.cmv_percent}% • Margem Mínima {currentRest.min_margin_percent}%
+                              {currentRestLocation.address}
                             </p>
+                            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                              <span
+                                className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${
+                                  currentRestQueue.isFree
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-amber-50 text-amber-800 border-amber-200"
+                                }`}
+                              >
+                                {currentRestQueue.label}
+                              </span>
+                              <span className="text-[11px] text-zinc-500">
+                                CMV {currentRest.cmv_percent}% • Margem Mín. {currentRest.min_margin_percent}%
+                              </span>
+                            </div>
                           </div>
                         </div>
 
@@ -987,7 +1026,7 @@ export default function ComerForaApp() {
             </div>
           </>
         ) : (
-          /* CONSUMER APP VIEW — MULTI-ITINERARY IFOOD EXPERIENCE */
+          /* CONSUMER APP VIEW — MULTI-ITINERARY + MAPS + LIVE QUEUE */
           <>
             {/* Red iFood Hero Banner with Large Client Sticker */}
             <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#EA1D2C] via-[#D41423] to-[#990B16] text-white p-6 sm:p-8 shadow-xl">
@@ -1000,7 +1039,7 @@ export default function ComerForaApp() {
                     Qual é o seu roteiro para comer fora hoje?
                   </h1>
                   <p className="text-sm sm:text-base text-red-100 leading-relaxed">
-                    Almoço entre reuniões, jantar a dois, happy hour com amigos ou passeio no shopping: conte seu plano em texto livre e a IA encontra o salão ideal com benefício exclusivo.
+                    Almoço entre reuniões, jantar a dois, happy hour com amigos ou passeio no shopping: veja a lotação em tempo real, trace a rota no mapa e desbloqueie seu benefício no salão.
                   </p>
                 </div>
 
@@ -1012,35 +1051,61 @@ export default function ComerForaApp() {
               </div>
             </section>
 
-            {/* Quick Storefront Strip of Available Restaurants with Logos */}
+            {/* Quick Storefront Strip of Available Restaurants with Address + Live Queue */}
             <section className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
                   Restaurantes Participantes no Comer Fora
                 </h2>
-                <span className="text-xs font-semibold text-zinc-400">Rua, polos comerciais e shoppings</span>
+                <span className="text-xs font-semibold text-zinc-400">Lotação e localização ao vivo</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 {restaurants.map((r) => {
                   const activeCamp = campaigns.find((c) => c.restaurant_id === r.id);
+                  const loc = getRestaurantLocation(r.id, r.name);
+                  const queue = getQueueForRestaurant(r.id);
                   return (
                     <div
                       key={r.id}
-                      className="bg-white p-3.5 rounded-2xl border border-[#E5E5E8] shadow-sm flex items-center gap-3"
+                      className="bg-white p-3.5 rounded-2xl border border-[#E5E5E8] shadow-sm flex flex-col justify-between gap-2.5"
                     >
-                      <RestaurantLogo id={r.id} name={r.name} cuisine={r.cuisine} size="sm" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-zinc-900 truncate">{r.name}</p>
-                        <p className="text-[11px] text-zinc-500 truncate">{r.cuisine}</p>
-                        {activeCamp ? (
-                          <span className="inline-block mt-1 text-[10px] font-extrabold text-[#00A268] bg-emerald-50 px-2 py-0.5 rounded-full">
-                            Até {activeCamp.discount_percent}% OFF
-                          </span>
-                        ) : (
-                          <span className="inline-block mt-1 text-[10px] font-semibold text-zinc-400">
-                            Ticket R$ {Number(r.avg_ticket).toFixed(0)}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-3">
+                        <RestaurantLogo id={r.id} name={r.name} cuisine={r.cuisine} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-zinc-900 truncate">{r.name}</p>
+                          <p className="text-[11px] text-zinc-500 truncate">{loc.neighborhood}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 pt-2 border-t border-zinc-100">
+                        <span
+                          className={`inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                            queue.isFree
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {queue.label}
+                        </span>
+                        <div className="flex items-center justify-between">
+                          {activeCamp ? (
+                            <span className="text-[10px] font-extrabold text-[#EA1D2C]">
+                              Até {activeCamp.discount_percent}% OFF
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold text-zinc-400">
+                              Ticket R$ {Number(r.avg_ticket).toFixed(0)}
+                            </span>
+                          )}
+                          <a
+                            href={loc.directionsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[10px] font-extrabold text-blue-600 hover:underline"
+                          >
+                            Ver mapa ↗
+                          </a>
+                        </div>
                       </div>
                     </div>
                   );
@@ -1129,7 +1194,7 @@ export default function ComerForaApp() {
                   </button>
                 </section>
 
-                {/* Results List with Storefront Cover + Custom Logo */}
+                {/* Results List with Address, Google Maps Link & Live Queue */}
                 {recommendations.length > 0 && (
                   <section className="space-y-4">
                     <div className="flex items-center justify-between px-1">
@@ -1141,82 +1206,106 @@ export default function ComerForaApp() {
                       )}
                     </div>
 
-                    {recommendations.map((rec, index) => (
-                      <div
-                        key={rec.restaurant.id}
-                        className={`bg-white rounded-3xl border overflow-hidden transition-all ${
-                          activeRec?.restaurant.id === rec.restaurant.id
-                            ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
-                            : "border-[#E5E5E8] shadow-sm hover:shadow-md"
-                        }`}
-                      >
-                        <RestaurantStorefrontHeader
-                          id={rec.restaurant.id}
-                          name={rec.restaurant.name}
-                          cuisine={rec.restaurant.cuisine}
-                          badgeText={
-                            rec.customer_discount > 0
-                              ? `${rec.customer_discount}% OFF no Salão`
-                              : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
-                          }
-                        />
+                    {recommendations.map((rec, index) => {
+                      const loc = getRestaurantLocation(rec.restaurant.id, rec.restaurant.name);
+                      const queue = getQueueForRestaurant(rec.restaurant.id);
+                      return (
+                        <div
+                          key={rec.restaurant.id}
+                          className={`bg-white rounded-3xl border overflow-hidden transition-all ${
+                            activeRec?.restaurant.id === rec.restaurant.id
+                              ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
+                              : "border-[#E5E5E8] shadow-sm hover:shadow-md"
+                          }`}
+                        >
+                          <RestaurantStorefrontHeader
+                            id={rec.restaurant.id}
+                            name={rec.restaurant.name}
+                            cuisine={rec.restaurant.cuisine}
+                            badgeText={
+                              rec.customer_discount > 0
+                                ? `${rec.customer_discount}% OFF no Salão`
+                                : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
+                            }
+                          />
 
-                        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                          <div className="space-y-2.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {index === 0 && (
-                                <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
-                                  Melhor Escolha IA
+                          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-2.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {index === 0 && (
+                                  <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
+                                    Melhor Escolha IA
+                                  </span>
+                                )}
+                                <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                  {rec.match_score}% Match
                                 </span>
-                              )}
-                              <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                                {rec.match_score}% Match
-                              </span>
-                              <span className="text-xs font-semibold text-zinc-500">
-                                {rec.restaurant.cuisine} • Ticket R$ {Number(rec.restaurant.avg_ticket).toFixed(2)}
-                              </span>
+                                <span
+                                  className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
+                                    queue.isFree
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-amber-50 text-amber-800 border-amber-200"
+                                  }`}
+                                >
+                                  {queue.label}
+                                </span>
+                              </div>
+
+                              <p className="text-xs font-bold text-zinc-600">
+                                {loc.address} • <span className="text-zinc-400 font-semibold">{loc.reference}</span>
+                              </p>
+
+                              <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">{rec.reason}</p>
+
+                              <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
+                                <span className="text-zinc-500">Sugestão do chef:</span>{" "}
+                                <strong className="text-zinc-900">{rec.suggested_dish}</strong>
+                              </div>
+
+                              <div className="pt-0.5 flex flex-wrap items-center gap-2">
+                                {rec.is_incremental ? (
+                                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                    Cliente novo no salão (0 pedidos delivery/30d) • Benefício integral
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                                    Anticanibalização: {rec.orders_30d} pedido(s) delivery/30d
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
-                            <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">{rec.reason}</p>
-
-                            <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
-                              <span className="text-zinc-500">Sugestão do chef:</span>{" "}
-                              <strong className="text-zinc-900">{rec.suggested_dish}</strong>
-                            </div>
-
-                            <div className="pt-0.5 flex flex-wrap items-center gap-2">
-                              {rec.is_incremental ? (
-                                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                                  Cliente novo no salão (0 pedidos delivery/30d) • Benefício integral
-                                </span>
-                              ) : (
-                                <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                                  Anticanibalização: {rec.orders_30d} pedido(s) delivery/30d
-                                </span>
-                              )}
+                            <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
+                              <button
+                                onClick={() => {
+                                  setActiveRec(rec);
+                                  setLastCheckin(null);
+                                  setLastFeedback(null);
+                                }}
+                                className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
+                              >
+                                Ir para o Salão
+                              </button>
+                              <a
+                                href={loc.directionsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="bg-[#F7F7F8] hover:bg-blue-50 text-blue-700 border border-zinc-200 hover:border-blue-200 text-xs font-extrabold px-4 py-2.5 rounded-2xl text-center whitespace-nowrap transition"
+                              >
+                                Como chegar ↗
+                              </a>
                             </div>
                           </div>
-
-                          <button
-                            onClick={() => {
-                              setActiveRec(rec);
-                              setLastCheckin(null);
-                              setLastFeedback(null);
-                            }}
-                            className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3.5 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer self-start sm:self-center"
-                          >
-                            Ir para o Salão
-                          </button>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </section>
                 )}
               </div>
 
-              {/* Right 5 cols: Salon Experience Simulator */}
+              {/* Right 5 cols: Salon Experience Simulator with Google Maps Widget + Live Queue */}
               <div className="lg:col-span-5">
-                {activeRec ? (
+                {activeRec && activeRecLocation && activeRecQueue ? (
                   <section className="bg-white rounded-3xl border-2 border-[#EA1D2C] shadow-xl overflow-hidden sticky top-24">
                     <RestaurantStorefrontHeader
                       id={activeRec.restaurant.id}
@@ -1225,7 +1314,32 @@ export default function ComerForaApp() {
                       badgeText={`${activeRec.customer_discount}% OFF`}
                     />
 
-                    <div className="p-6 space-y-5">
+                    <div className="p-6 space-y-4">
+                      {/* Live Queue & Occupancy Status Bar */}
+                      <div
+                        className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+                          activeRecQueue.isFree
+                            ? "bg-emerald-50/90 border-emerald-200 text-emerald-950"
+                            : "bg-amber-50/90 border-amber-200 text-amber-950"
+                        }`}
+                      >
+                        <div>
+                          <p className="text-xs font-extrabold">{activeRecQueue.label}</p>
+                          <p className="text-[11px] opacity-80">{activeRecQueue.sublabel}</p>
+                        </div>
+                        <span
+                          className={`w-3 h-3 rounded-full shrink-0 ${
+                            activeRecQueue.isFree ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+                          }`}
+                        />
+                      </div>
+
+                      {/* Embedded Google Maps Widget + Directions Link */}
+                      <GoogleMapsWidget
+                        restaurantName={activeRec.restaurant.name}
+                        location={activeRecLocation}
+                      />
+
                       {!lastCheckin ? (
                         <div className="space-y-4">
                           <div className="p-4 rounded-2xl bg-[#16161A] text-white flex items-center justify-between gap-4">
@@ -1407,10 +1521,10 @@ export default function ComerForaApp() {
                         Escolha uma persona no topo para comparar quem tem <strong>0 pedidos no delivery</strong> com quem já pede sempre.
                       </li>
                       <li>
-                        Selecione um dos roteiros (trabalho, jantar, happy hour, família ou shopping) e clique em <strong>Encontrar Restaurantes Agora</strong>.
+                        Selecione um dos roteiros, confira o <strong>visor de lotação</strong> e clique em <strong>Encontrar Restaurantes Agora</strong>.
                       </li>
                       <li>
-                        Clique em <strong>Ir para o Salão</strong> para simular o check-in no Totem ou QR Code e resgatar seu Giftback.
+                        Clique em <strong>Ir para o Salão</strong> para abrir o <strong>widget do Google Maps</strong>, fazer check-in e resgatar seu Giftback.
                       </li>
                     </ol>
                   </section>
