@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#EA1D2C"/>
+  <text x="12" y="34" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="22" letter-spacing="-1">iFood</text>
+  <path d="M14 42C24 50 40 50 50 41" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M44 38L51.5 40.5L48 47.5" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
