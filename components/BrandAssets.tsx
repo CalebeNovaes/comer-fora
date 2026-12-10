@@ -5,36 +5,13 @@ import type { RestaurantLocation } from "@/lib/restaurantMeta";
 
 export function IFoodTopLogo() {
   return (
-    <div className="flex items-center gap-2.5 select-none shrink-0">
-      <svg
-        viewBox="0 0 156 68"
-        className="h-9 sm:h-10 w-auto shrink-0"
-        fill="none"
-        aria-label="iFood"
-      >
-        <text
-          x="2"
-          y="42"
-          fill="#EA1D2C"
-          fontFamily="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
-          fontWeight="900"
-          fontStyle="italic"
-          fontSize="48"
-          letterSpacing="-2.5"
-        >
-          ifood
-        </text>
-        <path
-          d="M36 49C54 65 86 64 103 48"
-          stroke="#EA1D2C"
-          strokeWidth="5.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M89 47.5L106.5 46L101.5 62.5Z"
-          fill="#EA1D2C"
-        />
-      </svg>
+    <div className="flex items-center select-none shrink-0">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/ifood-logo.png"
+        alt="iFood"
+        className="h-8 sm:h-10 w-auto object-contain shrink-0"
+      />
     </div>
   );
 }
