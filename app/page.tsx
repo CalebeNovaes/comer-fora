@@ -18,6 +18,7 @@ import {
 } from "@/lib/restaurantMeta";
 import {
   SEASONS,
+  SEASON_LIST,
   DEFAULT_CALENDAR_EVENTS,
   WINBACK_COHORTS,
   generatePartnerPlaybook,
@@ -150,6 +151,31 @@ function LargeStickerCard({
   );
 }
 
+function getHeroHeadline(seasonId: SeasonId): string {
+  switch (seasonId) {
+    case "dezembro":
+      return "Reserve sua confraternização de fim de ano com clima natalino";
+    case "criancas":
+      return "Dia das Crianças com balões, combos kids e diversão em família";
+    case "pascoa":
+      return "Almoço de Páscoa especial com menu em família e mimos de chocolate";
+    case "maes":
+      return "Almoço especial de Dia das Mães com rosas vermelhas";
+    case "namorados":
+      return "Jantar especial de Dia dos Namorados à luz de velas";
+    case "junina":
+      return "Arraiá gastronômico com pratos típicos e clima de Festa Junina";
+    case "pais":
+      return "Celebre o Dia dos Pais com cortes na brasa e brinde no salão";
+    case "carnaval":
+      return "Esquenta e pós-bloco de Carnaval com benefício no salão";
+    case "halloween":
+      return "Noite de Halloween com abóboras, teias e drinks especiais";
+    default:
+      return "Descubra restaurantes ao seu redor em tempo real";
+  }
+}
+
 export default function ComerForaApp() {
   const [tab, setTab] = useState<"partner" | "user">("partner");
   const [partnerSubTab, setPartnerSubTab] = useState<"idle" | "events" | "winback">("idle");
@@ -157,7 +183,7 @@ export default function ComerForaApp() {
     "realtime"
   );
   const [activeSeason, setActiveSeason] = useState<SeasonId>("default");
-  const [lastAiEngineStatus, setLastAiEngineStatus] = useState<string>("gemini-3.5-flash-lite • Pronto");
+  const [lastAiEngineStatus, setLastAiEngineStatus] = useState<string>("Gemini AI • Pronto");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -183,9 +209,9 @@ export default function ComerForaApp() {
   } | null>(null);
 
   // Partner Seasonal Events & Confraternização state
-  const [eventSeasonId, setEventSeasonId] = useState<SeasonId>("dezembro");
-  const [eventDateLabel, setEventDateLabel] = useState("20 Dez • Sábado (19h30–23h30)");
-  const [eventGroupSize, setEventGroupSize] = useState(16);
+  const [eventSeasonId, setEventSeasonId] = useState<SeasonId>("criancas");
+  const [eventDateLabel, setEventDateLabel] = useState("12 Out • Dia das Crianças (12h00–17h00)");
+  const [eventGroupSize, setEventGroupSize] = useState(12);
   const [eventDiscount, setEventDiscount] = useState(20);
   const [eventTitle, setEventTitle] = useState("");
   const [eventDescription, setEventDescription] = useState("");
@@ -351,7 +377,7 @@ export default function ComerForaApp() {
     .filter((item) => item.meta.kind === "event" && item.restaurant)
     .map((item) => ({
       id: item.raw.id,
-      dateLabel: "Data Especial • Reserva Aberta",
+      dateLabel: `${SEASONS[item.meta.seasonId].monthLabel} • Reserva Aberta`,
       seasonId: item.meta.seasonId,
       title: item.meta.cleanTitle,
       restaurantId: item.raw.restaurant_id,
@@ -421,7 +447,7 @@ export default function ComerForaApp() {
 
       setLastAiEngineStatus(
         sug.ai_source === "ai"
-          ? "Gemini AI Ativo (Resposta em tempo real)"
+          ? "Gemini AI • Ativo"
           : `Motor: ${sug.ai_source}`
       );
 
@@ -474,7 +500,7 @@ export default function ComerForaApp() {
       if (res.ok && data.draft) {
         setLastAiEngineStatus(
           data.ai_source === "ai"
-            ? "Gemini AI Ativo (Resposta em tempo real)"
+            ? "Gemini AI • Ativo"
             : `Motor: ${data.ai_source}`
         );
         const season = SEASONS[eventSeasonId];
@@ -546,7 +572,7 @@ export default function ComerForaApp() {
       if (res.ok && data.draft) {
         setLastAiEngineStatus(
           data.ai_source === "ai"
-            ? "Gemini AI Ativo (Resposta em tempo real)"
+            ? "Gemini AI • Ativo"
             : `Motor: ${data.ai_source}`
         );
         setWinbackCopy(
@@ -699,7 +725,7 @@ export default function ComerForaApp() {
       setRecSource(data.ai_source || null);
       setLastAiEngineStatus(
         data.ai_source === "ai"
-          ? "Gemini AI Ativo (Roteiro em tempo real gerado)"
+          ? "Gemini AI • Ativo"
           : `Motor: ${data.ai_source || "ativo"}`
       );
     } catch (e: unknown) {
@@ -733,7 +759,7 @@ export default function ComerForaApp() {
       setRecSource(data.ai_source || null);
       setLastAiEngineStatus(
         data.ai_source === "ai"
-          ? "Gemini AI Ativo (Resposta em tempo real)"
+          ? "Gemini AI • Ativo"
           : `Motor: ${data.ai_source || "ativo"}`
       );
     } catch (e: unknown) {
@@ -1145,10 +1171,7 @@ export default function ComerForaApp() {
 
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-[#1A1A1A] pb-20 relative">
-      <SeasonalAtmosphere
-        seasonId={activeSeason}
-        onReset={() => setActiveSeason("default")}
-      />
+      <SeasonalAtmosphere seasonId={activeSeason} />
 
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E5E8] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
@@ -1215,7 +1238,7 @@ export default function ComerForaApp() {
                     Atraia novos públicos, lote datas comemorativas e resgate clientes inativos
                   </h1>
                   <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                    O Gemini AI sugere campanhas para horários vazios, decoração e confraternizações de fim de ano e resgate de leads — sempre protegido pela trava determinística de margem.
+                    O Gemini AI sugere campanhas para horários vazios, decoração e datas comemorativas (Dia das Crianças, Natal, Páscoa, Mães) e resgate de leads — protegido pela trava determinística de margem.
                   </p>
                 </div>
 
@@ -1512,7 +1535,7 @@ export default function ComerForaApp() {
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
-                            Gemini Flash + Trava Determinística
+                            Gemini AI + Trava Determinística
                           </span>
                           <h3 className="text-lg font-extrabold text-zinc-900 mt-0.5">
                             Gerador de Campanha para Horário Ocioso
@@ -1767,31 +1790,32 @@ export default function ComerForaApp() {
                         1. Escolha a Data Comemorativa ou Sazonalidade:
                       </label>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                        {(["dezembro", "namorados", "carnaval", "maes", "halloween"] as SeasonId[]).map(
-                          (sId) => {
-                            const s = SEASONS[sId];
-                            const selected = eventSeasonId === sId;
-                            return (
-                              <button
-                                key={sId}
-                                type="button"
-                                onClick={() => setEventSeasonId(sId)}
-                                className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
-                                  selected
-                                    ? "border-[#EA1D2C] bg-[#FFF0F1]/60 ring-1 ring-[#EA1D2C]/30"
-                                    : "border-zinc-200 hover:bg-zinc-50"
-                                }`}
-                              >
-                                <span className="text-[10px] font-extrabold uppercase text-[#EA1D2C] block">
-                                  {s.monthLabel}
-                                </span>
-                                <span className="text-xs font-extrabold text-zinc-900 mt-0.5 block">
-                                  {s.label}
-                                </span>
-                              </button>
-                            );
-                          }
-                        )}
+                        {SEASON_LIST.map((sId) => {
+                          const s = SEASONS[sId];
+                          const selected = eventSeasonId === sId;
+                          return (
+                            <button
+                              key={sId}
+                              type="button"
+                              onClick={() => {
+                                setEventSeasonId(sId);
+                                setEventDateLabel(`${s.monthLabel} • Reserva Especial`);
+                              }}
+                              className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+                                selected
+                                  ? "border-[#EA1D2C] bg-[#FFF0F1]/60 ring-1 ring-[#EA1D2C]/30"
+                                  : "border-zinc-200 hover:bg-zinc-50"
+                              }`}
+                            >
+                              <span className="text-[10px] font-extrabold uppercase text-[#EA1D2C] block">
+                                {s.monthLabel}
+                              </span>
+                              <span className="text-xs font-extrabold text-zinc-900 mt-0.5 block">
+                                {s.label}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -1814,7 +1838,7 @@ export default function ComerForaApp() {
                       </ul>
                       <div className="pt-2 border-t border-zinc-200/80">
                         <p className="text-[11px] font-bold text-zinc-500">
-                          Convite pronto para empresas e grupos (Confraternização):
+                          Convite pronto para divulgação da data comemorativa:
                         </p>
                         <p className="text-xs italic text-zinc-800 bg-white p-3 rounded-xl border border-zinc-200 mt-1">
                           &ldquo;{currentPlaybook.inviteMessage}&rdquo;
@@ -1836,7 +1860,7 @@ export default function ComerForaApp() {
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Vagas / Lugares (Confraternização)
+                          Vagas / Lugares
                         </label>
                         <input
                           type="number"
@@ -1849,7 +1873,7 @@ export default function ComerForaApp() {
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
-                          Benefício Grupo (% OFF)
+                          Benefício (% OFF)
                         </label>
                         <input
                           type="number"
@@ -1906,6 +1930,7 @@ export default function ComerForaApp() {
                           type="button"
                           onClick={() => {
                             setActiveSeason(eventSeasonId);
+                            setCalendarFilterSeason(eventSeasonId);
                             setTab("user");
                             setUserSubTab("calendar");
                           }}
@@ -2145,7 +2170,7 @@ export default function ComerForaApp() {
         ) : (
           /* CONSUMER APP VIEW */
           <>
-            {/* Dynamic Seasonal Hero Banner */}
+            {/* Dynamic Seasonal Hero Banner (updates automatically when selecting a commemorative date in Calendar) */}
             <section
               className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${currentSeasonTheme.heroGradient} text-white p-6 sm:p-8 shadow-xl transition-all duration-500`}
             >
@@ -2153,45 +2178,15 @@ export default function ComerForaApp() {
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 bg-black/25 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-extrabold">
                     <span>
-                      iFood Comer Fora • {currentSeasonTheme.badge} ({currentSeasonTheme.monthLabel})
+                      iFood Comer Fora • {currentSeasonTheme.badge}
                     </span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                    {activeSeason === "dezembro"
-                      ? "Reserve sua confraternização de fim de ano com clima natalino"
-                      : activeSeason === "halloween"
-                        ? "Noite de Halloween com abóboras, teias e drinks especiais"
-                        : activeSeason === "maes"
-                          ? "Almoço especial de Dia das Mães com rosas vermelhas"
-                          : activeSeason === "carnaval"
-                            ? "Esquenta e pós-bloco de Carnaval com benefício no salão"
-                            : "Descubra restaurantes ao seu redor em tempo real"}
+                    {getHeroHeadline(activeSeason)}
                   </h1>
                   <p className="text-sm sm:text-base text-white/90 leading-relaxed">
-                    Use o Modo Tempo Real perto de eventos gastronômicos ou shoppings, planeje roteiros com o Concierge IA ou explore datas comemorativas temáticas.
+                    Use o Modo Tempo Real perto de eventos gastronômicos ou shoppings, planeje roteiros com o Concierge IA ou explore datas comemorativas temáticas no calendário abaixo.
                   </p>
-
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-bold text-white/75 mr-1">
-                      Clima do site:
-                    </span>
-                    {(
-                      ["default", "dezembro", "namorados", "carnaval", "maes", "halloween"] as SeasonId[]
-                    ).map((sId) => (
-                      <button
-                        key={sId}
-                        type="button"
-                        onClick={() => setActiveSeason(sId)}
-                        className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full transition cursor-pointer ${
-                          activeSeason === sId
-                            ? "bg-white text-zinc-950 shadow"
-                            : "bg-black/25 text-white hover:bg-black/40"
-                        }`}
-                      >
-                        {SEASONS[sId].monthLabel}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <LargeStickerCard
@@ -2444,16 +2439,16 @@ export default function ComerForaApp() {
                         rows={2}
                         value={planText}
                         onChange={(e) => setPlanText(e.target.value)}
-                        placeholder="Ex: Quero um almoço rápido perto do trabalho, um jantar romântico ou confraternização..."
+                        placeholder="Ex: Quero um almoço rápido perto do trabalho, um jantar romântico ou dia das crianças..."
                         className="w-full border border-zinc-200 rounded-2xl px-4 py-3 text-sm bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
                       />
                       <div className="flex flex-wrap gap-2 mt-2.5">
                         {[
                           "Almoço executivo rápido entre reuniões",
+                          "Passeio de Dia das Crianças em família",
                           "Confraternização de fim de ano com a equipe",
                           "Jantar especial a dois hoje à noite",
-                          "Happy hour com amigos pós-expediente",
-                          "Cinema às 16h + lanche no shopping",
+                          "Almoço de Páscoa ou Dia das Mães",
                         ].map((chip) => (
                           <button
                             key={chip}
@@ -2607,14 +2602,14 @@ export default function ComerForaApp() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#EA1D2C]">
-                            Agenda Sazonal & Reservas de Grupo
+                            Agenda Sazonal & Reservas Especiais
                           </span>
                           <h2 className="text-lg font-extrabold text-zinc-900">
                             Calendário de Datas Comemorativas
                           </h2>
                         </div>
                         <span className="text-xs text-zinc-500">
-                          Clique em uma data para ativar o clima e decorações
+                          Selecione uma data comemorativa abaixo
                         </span>
                       </div>
 
@@ -2633,9 +2628,7 @@ export default function ComerForaApp() {
                         >
                           Todas as Datas
                         </button>
-                        {(
-                          ["dezembro", "namorados", "carnaval", "maes", "halloween"] as SeasonId[]
-                        ).map((sId) => (
+                        {SEASON_LIST.map((sId) => (
                           <button
                             key={sId}
                             type="button"
@@ -2649,7 +2642,7 @@ export default function ComerForaApp() {
                                 : "bg-[#F7F7F8] text-zinc-700 hover:bg-[#FFF0F1] hover:text-[#EA1D2C]"
                             }`}
                           >
-                            {SEASONS[sId].monthLabel} • {SEASONS[sId].label.split("&")[0]}
+                            {SEASONS[sId].label}
                           </button>
                         ))}
                       </div>
@@ -2704,13 +2697,9 @@ export default function ComerForaApp() {
                               </div>
 
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveSeason(ev.seasonId)}
-                                  className="text-xs font-extrabold text-zinc-700 hover:text-[#EA1D2C] underline cursor-pointer"
-                                >
-                                  Ativar clima de {seasonCfg.monthLabel} no site
-                                </button>
+                                <span className="text-xs font-bold text-zinc-500">
+                                  Tema: {seasonCfg.label}
+                                </span>
                                 <button
                                   type="button"
                                   onClick={() => handleSelectCalendarEventForCheckin(ev)}
@@ -2838,7 +2827,7 @@ export default function ComerForaApp() {
                         <strong>Concierge &amp; Roteiros:</strong> Descreva qualquer ocasião em texto livre e veja o ranking da IA, lotação e mapa.
                       </li>
                       <li>
-                        <strong>Calendário &amp; Datas Especiais:</strong> Clique em <strong>Dezembro</strong> (neve + gorro de Papai Noel), <strong>Outubro</strong> (abóboras + teia de aranha), <strong>Maio</strong> (rosas vermelhas), <strong>Junho</strong> (corações) ou <strong>Fevereiro</strong> (trombeta com confete).
+                        <strong>Calendário &amp; Datas Especiais:</strong> Selecione datas comemorativas como <strong>Dia das Crianças</strong>, <strong>Natal</strong>, <strong>Páscoa</strong>, <strong>Festa Junina</strong>, <strong>Dia das Mães</strong>, <strong>Dia dos Pais</strong>, <strong>Namorados</strong>, <strong>Carnaval</strong> ou <strong>Halloween</strong> para ver a ambientação temática automática.
                       </li>
                       <li>
                         <strong>Convites VIP &amp; Reativação:</strong> Resgate as campanhas de Win-back disparadas pelo restaurante.

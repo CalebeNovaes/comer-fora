@@ -1,21 +1,21 @@
 "use client";
 
 import React from "react";
-import { SEASONS, type SeasonId } from "@/lib/seasonalEngine";
+import { type SeasonId } from "@/lib/seasonalEngine";
 
 const PARTICLES = [
-  { left: "4%", delay: "0s", duration: "4.2s", size: 22 },
-  { left: "12%", delay: "0.4s", duration: "4.8s", size: 26 },
-  { left: "21%", delay: "0.9s", duration: "4.0s", size: 20 },
-  { left: "30%", delay: "0.2s", duration: "4.6s", size: 24 },
-  { left: "39%", delay: "0.7s", duration: "4.3s", size: 22 },
-  { left: "48%", delay: "0.1s", duration: "5.0s", size: 28 },
-  { left: "57%", delay: "0.6s", duration: "4.1s", size: 22 },
-  { left: "66%", delay: "1.0s", duration: "4.7s", size: 25 },
-  { left: "75%", delay: "0.3s", duration: "4.4s", size: 21 },
-  { left: "84%", delay: "0.8s", duration: "4.9s", size: 26 },
-  { left: "92%", delay: "0.15s", duration: "4.5s", size: 23 },
-  { left: "96%", delay: "0.55s", duration: "4.8s", size: 20 },
+  { left: "4%", delay: "0s", duration: "4.1s", size: 24 },
+  { left: "12%", delay: "0.35s", duration: "4.7s", size: 28 },
+  { left: "21%", delay: "0.85s", duration: "3.9s", size: 22 },
+  { left: "30%", delay: "0.2s", duration: "4.5s", size: 26 },
+  { left: "39%", delay: "0.65s", duration: "4.2s", size: 24 },
+  { left: "48%", delay: "0.1s", duration: "4.9s", size: 30 },
+  { left: "57%", delay: "0.55s", duration: "4.0s", size: 24 },
+  { left: "66%", delay: "0.95s", duration: "4.6s", size: 27 },
+  { left: "75%", delay: "0.25s", duration: "4.3s", size: 23 },
+  { left: "84%", delay: "0.75s", duration: "4.8s", size: 28 },
+  { left: "92%", delay: "0.15s", duration: "4.4s", size: 25 },
+  { left: "96%", delay: "0.5s", duration: "4.7s", size: 22 },
 ];
 
 function ParticleShape({ seasonId, size }: { seasonId: SeasonId; size: number }) {
@@ -29,6 +29,54 @@ function ParticleShape({ seasonId, size }: { seasonId: SeasonId; size: number })
           strokeLinecap="round"
         />
         <circle cx="12" cy="12" r="2.6" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  if (seasonId === "criancas") {
+    return (
+      <svg width={size + 6} height={size + 8} viewBox="0 0 32 36" fill="none">
+        <ellipse cx="14" cy="13" rx="8" ry="10" fill="#38BDF8" />
+        <ellipse cx="11.5" cy="10" rx="2" ry="3.5" fill="#E0F2FE" />
+        <path d="M14 23L12 26H16L14 23Z" fill="#0284C7" />
+        <path d="M14 26C14 29 17 31 15 34" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" />
+        <polygon
+          points="25,4 26.5,7.5 30,8 27.3,10.5 28,14 25,12.2 22,14 22.7,10.5 20,8 23.5,7.5"
+          fill="#FACC15"
+        />
+      </svg>
+    );
+  }
+
+  if (seasonId === "pascoa") {
+    return (
+      <svg width={size + 4} height={size + 6} viewBox="0 0 28 32" fill="none">
+        <ellipse cx="14" cy="18" rx="8.5" ry="11" fill="#F472B6" />
+        <path d="M6.5 16H21.5" stroke="#FDE047" strokeWidth="2.5" />
+        <path d="M7.5 21H20.5" stroke="#A7F3D0" strokeWidth="2.2" />
+        <circle cx="11" cy="12" r="1.5" fill="#FFFFFF" />
+        <circle cx="17" cy="12" r="1.5" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  if (seasonId === "junina") {
+    return (
+      <svg width={size + 6} height={size + 4} viewBox="0 0 32 28" fill="none">
+        <path d="M2 5H30" stroke="#78350F" strokeWidth="1.8" strokeLinecap="round" />
+        <polygon points="4,5 12,5 8,17" fill="#EF4444" />
+        <polygon points="12,5 20,5 16,17" fill="#FACC15" />
+        <polygon points="20,5 28,5 24,17" fill="#22C55E" />
+      </svg>
+    );
+  }
+
+  if (seasonId === "pais") {
+    return (
+      <svg width={size + 4} height={size + 4} viewBox="0 0 28 28" fill="none">
+        <path d="M9 6H19V13C19 15.8 16.8 18 14 18C11.2 18 9 15.8 9 13V6Z" fill="#F59E0B" />
+        <path d="M9 8H6C6 11 7.5 13 9 13M19 8H22C22 11 20.5 13 19 13" stroke="#D97706" strokeWidth="2" />
+        <path d="M14 18V22M10 22H18" stroke="#B45309" strokeWidth="2.4" strokeLinecap="round" />
       </svg>
     );
   }
@@ -92,17 +140,115 @@ function CornerDecorations({ seasonId }: { seasonId: SeasonId }) {
     return (
       <>
         <div className="pointer-events-none fixed top-14 left-2 z-40 drop-shadow-xl -rotate-12">
-          <svg width="88" height="88" viewBox="0 0 96 96" fill="none">
+          <svg width="84" height="84" viewBox="0 0 96 96" fill="none">
             <path d="M22 64C26 32 48 16 74 24C64 38 62 50 66 64H22Z" fill="#DC2626" />
             <circle cx="77" cy="25" r="8" fill="#FFFFFF" />
             <rect x="17" y="59" width="54" height="14" rx="7" fill="#FFFFFF" />
           </svg>
         </div>
         <div className="pointer-events-none fixed top-14 right-2 z-40 drop-shadow-xl rotate-12 scale-x-[-1]">
-          <svg width="88" height="88" viewBox="0 0 96 96" fill="none">
+          <svg width="84" height="84" viewBox="0 0 96 96" fill="none">
             <path d="M22 64C26 32 48 16 74 24C64 38 62 50 66 64H22Z" fill="#DC2626" />
             <circle cx="77" cy="25" r="8" fill="#FFFFFF" />
             <rect x="17" y="59" width="54" height="14" rx="7" fill="#FFFFFF" />
+          </svg>
+        </div>
+      </>
+    );
+  }
+
+  if (seasonId === "criancas") {
+    return (
+      <>
+        <div className="pointer-events-none fixed bottom-3 left-3 z-40 drop-shadow-xl">
+          <svg width="96" height="104" viewBox="0 0 96 104" fill="none">
+            <ellipse cx="28" cy="34" rx="16" ry="20" fill="#38BDF8" />
+            <ellipse cx="56" cy="28" rx="17" ry="21" fill="#FACC15" />
+            <ellipse cx="44" cy="50" rx="15" ry="19" fill="#F43F5E" />
+            <path d="M28 54L44 96M56 49L44 96M44 69L44 96" stroke="#64748B" strokeWidth="2" />
+          </svg>
+        </div>
+        <div className="pointer-events-none fixed bottom-3 right-3 z-40 drop-shadow-xl scale-x-[-1]">
+          <svg width="96" height="104" viewBox="0 0 96 104" fill="none">
+            <ellipse cx="28" cy="34" rx="16" ry="20" fill="#38BDF8" />
+            <ellipse cx="56" cy="28" rx="17" ry="21" fill="#FACC15" />
+            <ellipse cx="44" cy="50" rx="15" ry="19" fill="#F43F5E" />
+            <path d="M28 54L44 96M56 49L44 96M44 69L44 96" stroke="#64748B" strokeWidth="2" />
+          </svg>
+        </div>
+      </>
+    );
+  }
+
+  if (seasonId === "pascoa") {
+    return (
+      <>
+        <div className="pointer-events-none fixed bottom-3 left-3 z-40 drop-shadow-xl">
+          <svg width="92" height="96" viewBox="0 0 92 96" fill="none">
+            <ellipse cx="32" cy="24" rx="7" ry="18" transform="rotate(-12 32 24)" fill="#F9A8D4" />
+            <ellipse cx="52" cy="24" rx="7" ry="18" transform="rotate(12 52 24)" fill="#F9A8D4" />
+            <circle cx="42" cy="52" r="20" fill="#FFFFFF" />
+            <circle cx="36" cy="48" r="2.5" fill="#18181B" />
+            <circle cx="48" cy="48" r="2.5" fill="#18181B" />
+            <circle cx="42" cy="54" r="3" fill="#EC4899" />
+            <ellipse cx="66" cy="68" rx="13" ry="17" fill="#A855F7" />
+          </svg>
+        </div>
+        <div className="pointer-events-none fixed bottom-3 right-3 z-40 drop-shadow-xl scale-x-[-1]">
+          <svg width="92" height="96" viewBox="0 0 92 96" fill="none">
+            <ellipse cx="32" cy="24" rx="7" ry="18" transform="rotate(-12 32 24)" fill="#F9A8D4" />
+            <ellipse cx="52" cy="24" rx="7" ry="18" transform="rotate(12 52 24)" fill="#F9A8D4" />
+            <circle cx="42" cy="52" r="20" fill="#FFFFFF" />
+            <circle cx="36" cy="48" r="2.5" fill="#18181B" />
+            <circle cx="48" cy="48" r="2.5" fill="#18181B" />
+            <circle cx="42" cy="54" r="3" fill="#EC4899" />
+            <ellipse cx="66" cy="68" rx="13" ry="17" fill="#A855F7" />
+          </svg>
+        </div>
+      </>
+    );
+  }
+
+  if (seasonId === "junina") {
+    return (
+      <>
+        <div className="pointer-events-none fixed top-14 left-0 z-40 drop-shadow-md">
+          <svg width="140" height="72" viewBox="0 0 140 72" fill="none">
+            <path d="M0 10Q70 34 140 6" stroke="#78350F" strokeWidth="2.5" />
+            <polygon points="10,13 32,18 19,44" fill="#EF4444" />
+            <polygon points="36,19 58,22 46,48" fill="#FACC15" />
+            <polygon points="62,22 84,21 73,47" fill="#22C55E" />
+            <polygon points="88,20 110,16 101,42" fill="#3B82F6" />
+          </svg>
+        </div>
+        <div className="pointer-events-none fixed top-14 right-0 z-40 drop-shadow-md scale-x-[-1]">
+          <svg width="140" height="72" viewBox="0 0 140 72" fill="none">
+            <path d="M0 10Q70 34 140 6" stroke="#78350F" strokeWidth="2.5" />
+            <polygon points="10,13 32,18 19,44" fill="#EF4444" />
+            <polygon points="36,19 58,22 46,48" fill="#FACC15" />
+            <polygon points="62,22 84,21 73,47" fill="#22C55E" />
+            <polygon points="88,20 110,16 101,42" fill="#3B82F6" />
+          </svg>
+        </div>
+      </>
+    );
+  }
+
+  if (seasonId === "pais") {
+    return (
+      <>
+        <div className="pointer-events-none fixed bottom-4 left-4 z-40 drop-shadow-xl">
+          <svg width="86" height="86" viewBox="0 0 86 86" fill="none">
+            <path d="M24 16H62V40C62 51 53.5 59 43 59C32.5 59 24 51 24 40V16Z" fill="#F59E0B" />
+            <path d="M24 22H14C14 33 19 40 24 40M62 22H72C72 33 67 40 62 40" stroke="#D97706" strokeWidth="4" />
+            <path d="M43 59V72M30 72H56" stroke="#92400E" strokeWidth="5" strokeLinecap="round" />
+          </svg>
+        </div>
+        <div className="pointer-events-none fixed bottom-4 right-4 z-40 drop-shadow-xl scale-x-[-1]">
+          <svg width="86" height="86" viewBox="0 0 86 86" fill="none">
+            <path d="M24 16H62V40C62 51 53.5 59 43 59C32.5 59 24 51 24 40V16Z" fill="#F59E0B" />
+            <path d="M24 22H14C14 33 19 40 24 40M62 22H72C72 33 67 40 62 40" stroke="#D97706" strokeWidth="4" />
+            <path d="M43 59V72M30 72H56" stroke="#92400E" strokeWidth="5" strokeLinecap="round" />
           </svg>
         </div>
       </>
@@ -221,16 +367,8 @@ function CornerDecorations({ seasonId }: { seasonId: SeasonId }) {
   return null;
 }
 
-export function SeasonalAtmosphere({
-  seasonId,
-  onReset,
-}: {
-  seasonId: SeasonId;
-  onReset: () => void;
-}) {
+export function SeasonalAtmosphere({ seasonId }: { seasonId: SeasonId }) {
   if (seasonId === "default") return null;
-
-  const config = SEASONS[seasonId];
 
   return (
     <>
@@ -286,28 +424,6 @@ export function SeasonalAtmosphere({
             <ParticleShape seasonId={seasonId} size={p.size} />
           </div>
         ))}
-      </div>
-
-      <div className="bg-zinc-950 text-white border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2.5 h-2.5 rounded-full animate-pulse"
-              style={{ backgroundColor: config.accentHex }}
-            />
-            <span className="font-extrabold">{config.particleLabel}</span>
-            <span className="hidden sm:inline text-zinc-400">
-              • Visual adaptado para {config.monthLabel} ({config.label})
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onReset}
-            className="text-[11px] font-extrabold bg-white/10 hover:bg-white/20 px-3 py-1 rounded-full transition cursor-pointer"
-          >
-            Voltar ao visual padrão
-          </button>
-        </div>
       </div>
     </>
   );

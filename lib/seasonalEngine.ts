@@ -1,9 +1,13 @@
 export type SeasonId =
   | "default"
   | "dezembro"
-  | "namorados"
-  | "carnaval"
+  | "criancas"
+  | "pascoa"
   | "maes"
+  | "namorados"
+  | "junina"
+  | "pais"
+  | "carnaval"
   | "halloween";
 
 export type SeasonConfig = {
@@ -13,89 +17,113 @@ export type SeasonConfig = {
   badge: string;
   heroGradient: string;
   accentHex: string;
-  particleLabel: string;
   defaultDecorTip: string;
-  defaultGroupIdea: string;
 };
 
 export const SEASONS: Record<SeasonId, SeasonConfig> = {
   default: {
     id: "default",
-    label: "Padrão Comer Fora",
-    monthLabel: "Dia a dia",
-    badge: "Experiência Clássica",
-    heroGradient: "from-[#EA1D2C] via-[#D41423] to-[#990B16]",
+    label: "Dia a dia",
+    monthLabel: "Todas as Datas",
+    badge: "Experiência Padrão",
+    heroGradient: "from-[#EA1D2C] via-[#C81422] to-[#8F0D17]",
     accentHex: "#EA1D2C",
-    particleLabel: "Tema padrão ativo",
-    defaultDecorTip: "Iluminação acolhedora e cardápio QR Code visível na mesa.",
-    defaultGroupIdea: "Combo Executivo & Happy Hour de semana",
+    defaultDecorTip: "Iluminação acolhedora e cardápio executivo do dia.",
   },
   dezembro: {
     id: "dezembro",
     label: "Natal & Confraternizações",
-    monthLabel: "Dezembro",
+    monthLabel: "Natal (Dez)",
     badge: "Especial Fim de Ano",
-    heroGradient: "from-[#0F2942] via-[#1B436B] to-[#991B1B]",
-    accentHex: "#38BDF8",
-    particleLabel: "Clima de Dezembro • Neve + Gorro de Papai Noel",
-    defaultDecorTip:
-      "Luzes quentes (fairy lights), centro de mesa natalino, playlist jazz/natalina e welcome drink espumante para grupos.",
-    defaultGroupIdea:
-      "Pacote Confraternização de Fim de Ano (8 a 25 pessoas): Entrada + Prato Principal + Sobremesa com comanda individual.",
+    heroGradient: "from-[#0F2942] via-[#1E3A5F] to-[#991B1B]",
+    accentHex: "#DC2626",
+    defaultDecorTip: "Mesa posta natalina, luzes quentes e menu fechado para confraternizações.",
   },
-  namorados: {
-    id: "namorados",
-    label: "Dia dos Namorados",
-    monthLabel: "Junho",
-    badge: "Noite Romântica",
-    heroGradient: "from-[#881337] via-[#BE123C] to-[#EA1D2C]",
-    accentHex: "#FB7185",
-    particleLabel: "Mês dos Namorados • Corações ativados",
-    defaultDecorTip:
-      "Velas de LED nas mesas para dois, pétalas secas no sousplat, iluminação dimerizada e foto instantânea cortesia.",
-    defaultGroupIdea:
-      "Menu Degustação a Dois com sobremesa compartilhada e reserva prioritária de janela.",
+  criancas: {
+    id: "criancas",
+    label: "Dia das Crianças",
+    monthLabel: "Dia das Crianças",
+    badge: "Especial Dia das Crianças",
+    heroGradient: "from-[#0284C7] via-[#7C3AED] to-[#F59E0B]",
+    accentHex: "#0284C7",
+    defaultDecorTip: "Espaço kids, balões coloridos na mesa, jogo americano para colorir e sobremesa infantil cortesia.",
   },
-  carnaval: {
-    id: "carnaval",
-    label: "Carnaval & Esquenta",
-    monthLabel: "Fevereiro",
-    badge: "Folia & Amigos",
-    heroGradient: "from-[#4C1D95] via-[#B45309] to-[#EA1D2C]",
-    accentHex: "#F59E0B",
-    particleLabel: "Clima de Carnaval • Trombetas e Confetes",
-    defaultDecorTip:
-      "Painel instagramável colorido na entrada, copos reutilizáveis personalizados e área aberta ventilada.",
-    defaultGroupIdea:
-      "Esquenta de Bloco & After: Balde de bebidas + porções para compartilhar com checkout rápido.",
+  pascoa: {
+    id: "pascoa",
+    label: "Páscoa em Família",
+    monthLabel: "Páscoa",
+    badge: "Especial de Páscoa",
+    heroGradient: "from-[#581C87] via-[#7E22CE] to-[#B45309]",
+    accentHex: "#7E22CE",
+    defaultDecorTip: "Almoço de domingo em família com trufas artesanais de boas-vindas e menu de pescados.",
   },
   maes: {
     id: "maes",
     label: "Dia das Mães em Família",
-    monthLabel: "Maio",
-    badge: "Almoço em Família",
+    monthLabel: "Dia das Mães",
+    badge: "Especial Dia das Mães",
     heroGradient: "from-[#881337] via-[#BE123C] to-[#E11D48]",
-    accentHex: "#F43F5E",
-    particleLabel: "Mês das Mães • Rosas Vermelhas & Corações",
-    defaultDecorTip:
-      "Arranjos de rosas vermelhas naturais nas mesas grandes (6+ lugares) e cartão personalizado com mensagem da família.",
-    defaultGroupIdea:
-      "Almoço Especial de Domingo em Família com sobremesa cortesia e rosa vermelha para as mães.",
+    accentHex: "#E11D48",
+    defaultDecorTip: "Rosas vermelhas na recepção, foto impressa da família e sobremesa cortesia para as mães.",
+  },
+  namorados: {
+    id: "namorados",
+    label: "Dia dos Namorados",
+    monthLabel: "Dia dos Namorados",
+    badge: "Noite Romântica",
+    heroGradient: "from-[#4C0519] via-[#9F1239] to-[#BE123C]",
+    accentHex: "#FB7185",
+    defaultDecorTip: "Luz de velas, mesa reservada para dois e taça de espumante de boas-vindas.",
+  },
+  junina: {
+    id: "junina",
+    label: "Festa Junina & Arraiá",
+    monthLabel: "Festa Junina",
+    badge: "Especial Arraiá",
+    heroGradient: "from-[#B45309] via-[#D97706] to-[#15803D]",
+    accentHex: "#D97706",
+    defaultDecorTip: "Bandeirinhas coloridas no salão, quentão sem álcool e sobremesas típicas de milho e paçoca.",
+  },
+  pais: {
+    id: "pais",
+    label: "Dia dos Pais",
+    monthLabel: "Dia dos Pais",
+    badge: "Especial Dia dos Pais",
+    heroGradient: "from-[#18181B] via-[#27272A] to-[#92400E]",
+    accentHex: "#D97706",
+    defaultDecorTip: "Menu especial na brasa, chope artesanal de boas-vindas e mesa ampla para toda a família.",
+  },
+  carnaval: {
+    id: "carnaval",
+    label: "Carnaval & Esquenta",
+    monthLabel: "Carnaval",
+    badge: "Especial Carnaval",
+    heroGradient: "from-[#6D28D9] via-[#DB2777] to-[#EA580C]",
+    accentHex: "#F59E0B",
+    defaultDecorTip: "Drinks tropicais refrescantes, combo pós-bloco e atendimento expresso no salão.",
   },
   halloween: {
     id: "halloween",
-    label: "Halloween & Noite Temática",
-    monthLabel: "Outubro",
-    badge: "Edição Halloween",
-    heroGradient: "from-[#18181B] via-[#4C1D95] to-[#C2410C]",
-    accentHex: "#F97316",
-    particleLabel: "Outubro Halloween • Abóboras & Teias de Aranha",
-    defaultDecorTip:
-      "Teias decorativas na entrada, abóboras iluminadas no balcão, iluminação âmbar indireta e drink assinatura com gelo seco.",
-    defaultGroupIdea:
-      "Noite de Halloween com drinks temáticos, petiscos especiais e benefício exclusivo para grupos fantasiados.",
+    label: "Halloween Temático",
+    monthLabel: "Halloween",
+    badge: "Noite de Halloween",
+    heroGradient: "from-[#18181B] via-[#3B0764] to-[#C2410C]",
+    accentHex: "#EA580C",
+    defaultDecorTip: "Iluminação cênica roxa e laranja, drinks com gelo seco e sobremesas temáticas.",
   },
 };
+
+export const SEASON_LIST: SeasonId[] = [
+  "dezembro",
+  "criancas",
+  "pascoa",
+  "maes",
+  "namorados",
+  "junina",
+  "pais",
+  "carnaval",
+  "halloween",
+];
 
 export type CalendarEventItem = {
   id: string;
@@ -113,67 +141,132 @@ export type CalendarEventItem = {
 
 export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
   {
-    id: "ev-dez-1",
-    dateLabel: "18 Dez • Sexta (19h–23h)",
+    id: "ev-natal-forno",
+    dateLabel: "18 Dez • Quinta (20h00)",
     seasonId: "dezembro",
-    title: "Confraternização de Fim de Ano • Menu Fechado Grupo",
-    restaurantId: "rest-forno",
+    title: "Confraternização de Fim de Ano & Amigo Secreto",
+    restaurantId: "rest-forno-brasa",
     restaurantName: "Forno & Brasa",
     description:
-      "Mesa reservada para equipes e amigos com rodízio de entradas na brasa, prato principal e sobremesa natalina.",
-    decorHighlight: "Salão decorado com luzes de Natal, mesa longa dedicada e welcome drink.",
-    availableSpots: 18,
-    discountPercent: 20,
-  },
-  {
-    id: "ev-nam-1",
-    dateLabel: "12 Jun • Jantar (20h–23h30)",
-    seasonId: "namorados",
-    title: "Jantar à Luz de Velas • Especial Dia dos Namorados",
-    restaurantId: "rest-jardins",
-    restaurantName: "Osteria Lorena",
-    description:
-      "Sequência romântica em 3 tempos com entrada para compartilhar, massa artesanal e sobremesa do chef.",
-    decorHighlight: "Mesas íntimas com velas, iluminação baixa e trilha sonora acústica.",
-    availableSpots: 12,
-    discountPercent: 18,
-  },
-  {
-    id: "ev-car-1",
-    dateLabel: "14 Fev • Sábado (13h–18h)",
-    seasonId: "carnaval",
-    title: "Esquenta & Pós-Bloco com Porções para Compartilhar",
-    restaurantId: "rest-vila",
-    restaurantName: "Quintal da Fidalga",
-    description:
-      "Petiscos brasileiros, caipirinhas especiais e pratos para compartilhar sem fila na Vila Madalena.",
-    decorHighlight: "Ambientação festiva de verão, trombetas decorativas e ponto de fotos na entrada.",
+      "Menu completo na brasa com entradas compartilhadas, cortes nobres e sobremesa natalina para equipes e amigos.",
+    decorHighlight: "Árvore iluminada na entrada, trilho de mesa natalino e brindes personalizados.",
     availableSpots: 24,
     discountPercent: 20,
   },
   {
-    id: "ev-mae-1",
-    dateLabel: "10 Mai • Domingo (12h–16h)",
-    seasonId: "maes",
-    title: "Almoço de Domingo em Família • Especial Dia das Mães",
-    restaurantId: "rest-cantina",
+    id: "ev-criancas-burger",
+    dateLabel: "12 Out • Dia das Crianças (12h00–17h00)",
+    seasonId: "criancas",
+    title: "Festival Kids: Mini Smash + Milkshake & Oficina de Colorir",
+    restaurantId: "rest-burger-fogo",
+    restaurantName: "Burger do Fogo",
+    description:
+      "Combo infantil com mini burger artesanal, batata sorrisinho, milkshake e kit de desenho na mesa.",
+    decorHighlight: "Balões coloridos nas cadeiras, balcão de algodão-doce e monitoria recreativa.",
+    availableSpots: 30,
+    discountPercent: 25,
+  },
+  {
+    id: "ev-criancas-cantina",
+    dateLabel: "12 Out • Dia das Crianças (12h30–16h00)",
+    seasonId: "criancas",
+    title: "Pequeno Chef Italiano: Monte sua Própria Pizza",
+    restaurantId: "rest-cantina-lia",
     restaurantName: "Cantina da Lia",
     description:
-      "Massas frescas artesanais para toda a família com tiramisu cortesia e rosa vermelha na mesa.",
-    decorHighlight: "Arranjos de rosas vermelhas naturais e mesas amplas preparadas para famílias.",
-    availableSpots: 14,
+      "As crianças escolhem os ingredientes da mini pizza com avental personalizado enquanto os pais aproveitam o almoço.",
+    decorHighlight: "Mesa temática lúdica, chapéu de chef infantil e gelato cortesia.",
+    availableSpots: 18,
     discountPercent: 20,
   },
   {
-    id: "ev-hal-1",
-    dateLabel: "31 Out • Sábado (19h–00h)",
-    seasonId: "halloween",
-    title: "Noite de Halloween • Drinks & Petiscos Assombrados",
-    restaurantId: "rest-mariana",
-    restaurantName: "Casa Áurea",
+    id: "ev-pascoa-cantina",
+    dateLabel: "Domingo de Páscoa • Almoço (12h00–16h00)",
+    seasonId: "pascoa",
+    title: "Almoço de Páscoa: Ravioli de Bacalhau & Cascata de Chocolate",
+    restaurantId: "rest-cantina-lia",
+    restaurantName: "Cantina da Lia",
     description:
-      "Combinado noturno com coquetéis autorais temáticos e menu degustação especial de Halloween.",
-    decorHighlight: "Abóboras iluminadas, teias cênicas e iluminação âmbar e roxa no salão.",
+      "Menu especial de Páscoa para reunir a família com massas artesanais, pescados frescos e ovo recheado de sobremesa.",
+    decorHighlight: "Arranjos rústicos de Páscoa e mini ovos artesanais de cortesia na saída.",
+    availableSpots: 20,
+    discountPercent: 18,
+  },
+  {
+    id: "ev-maes-bistro",
+    dateLabel: "2º Domingo de Maio • Almoço Especial",
+    seasonId: "maes",
+    title: "Almoço de Dia das Mães com Menu Autoral & Rosas",
+    restaurantId: "rest-bistro-sol",
+    restaurantName: "Bistrô do Sol",
+    description:
+      "Pratos brasileiros contemporâneos servidos com entrada compartilhada e sobremesa especial para todas as mães.",
+    decorHighlight: "Botão de rosa vermelha em cada lugar e retrato instantâneo da família.",
+    availableSpots: 22,
+    discountPercent: 20,
+  },
+  {
+    id: "ev-namorados-sushi",
+    dateLabel: "12 Jun • Jantar Romântico (20h00–23h30)",
+    seasonId: "namorados",
+    title: "Omakase a Dois à Luz de Velas",
+    restaurantId: "rest-sushi-kai",
+    restaurantName: "Sushi Kai",
+    description:
+      "Sequência degustação de 14 tempos para casais com combinados especiais do sushiman e sobremesa de matcha.",
+    decorHighlight: "Iluminação intimista, pétalas na mesa e welcome drink sem álcool.",
+    availableSpots: 12,
+    discountPercent: 18,
+  },
+  {
+    id: "ev-junina-bistro",
+    dateLabel: "24 Jun • Arraiá Gastronômico (18h30–23h00)",
+    seasonId: "junina",
+    title: "Arraiá do Bistrô: Baião Cremoso, Milho na Brasa & Curau",
+    restaurantId: "rest-bistro-sol",
+    restaurantName: "Bistrô do Sol",
+    description:
+      "Releitura gourmet dos clássicos de São João com música acústica e festival de doces juninos.",
+    decorHighlight: "Salão decorado com bandeirinhas coloridas, chapéus de palha e correio elegante.",
+    availableSpots: 28,
+    discountPercent: 22,
+  },
+  {
+    id: "ev-pais-forno",
+    dateLabel: "2º Domingo de Agosto • Almoço (12h00–16h30)",
+    seasonId: "pais",
+    title: "Festival Parrilla de Dia dos Pais + Chope Cortesia",
+    restaurantId: "rest-forno-brasa",
+    restaurantName: "Forno & Brasa",
+    description:
+      "Tábua especial de ancho, chorizo e costela defumada por 8 horas com acompanhamentos à vontade.",
+    decorHighlight: "Kit tempero seco artesanal de presente para os pais.",
+    availableSpots: 25,
+    discountPercent: 20,
+  },
+  {
+    id: "ev-carnaval-burger",
+    dateLabel: "Sábado de Carnaval • 13h00–22h00",
+    seasonId: "carnaval",
+    title: "Recarga Pós-Bloco: Double Smash + Soda Italiana",
+    restaurantId: "rest-burger-fogo",
+    restaurantName: "Burger do Fogo",
+    description:
+      "Atendimento expresso no salão com ar-condicionado, água gelada grátis e combo energético pós-folia.",
+    decorHighlight: "Playlist de marchinhas e axé com decoração tropical vibrante.",
+    availableSpots: 35,
+    discountPercent: 25,
+  },
+  {
+    id: "ev-halloween-sushi",
+    dateLabel: "31 Out • Noite de Halloween (19h30–00h00)",
+    seasonId: "halloween",
+    title: "Noite Sombria: Uramaki Black & Drinks com Gelo Seco",
+    restaurantId: "rest-sushi-kai",
+    restaurantName: "Sushi Kai",
+    description:
+      "Rolls especiais com arroz negro, salmão maçaricado e coquetéis autorais fumegantes.",
+    decorHighlight: "Teias cênicas, lanternas de abóbora e iluminação roxa e laranja.",
     availableSpots: 16,
     discountPercent: 20,
   },
@@ -182,90 +275,94 @@ export const DEFAULT_CALENDAR_EVENTS: CalendarEventItem[] = [
 export type WinbackCohort = {
   id: string;
   name: string;
-  type: "Churn Delivery" | "Visitante Único" | "Lead Local";
+  type: string;
   audienceSize: number;
-  inactivityDays: number;
   recommendedChannel: string;
   defaultHook: string;
 };
 
 export const WINBACK_COHORTS: WinbackCohort[] = [
   {
-    id: "cohort-churn-45",
-    name: "Clientes inativos no Delivery (+45 dias sem pedir)",
-    type: "Churn Delivery",
+    id: "wb-inativos-45d",
+    name: "Clientes do Delivery sem pedir há +45 dias",
+    type: "Reativação Presencial",
     audienceSize: 340,
-    inactivityDays: 45,
     recommendedChannel: "Push iFood + WhatsApp Opt-in",
-    defaultHook: "Que tal matar a saudade hoje direto no nosso salão com benefício exclusivo?",
+    defaultHook:
+      "Sentimos sua falta! Venha conhecer nosso salão esta semana com benefício exclusivo na mesa.",
   },
   {
-    id: "cohort-salon-1x",
-    name: "Visitaram o salão 1 vez e não retornaram (30 dias)",
-    type: "Visitante Único",
-    audienceSize: 128,
-    inactivityDays: 30,
-    recommendedChannel: "Carteira Giftback + SMS",
-    defaultHook: "Sua segunda visita vale entrada ou desconto especial na mesa hoje.",
+    id: "wb-vizinhos-1km",
+    name: "Leads corporativos e moradores a até 1,5 km",
+    type: "Descoberta Local",
+    audienceSize: 520,
+    recommendedChannel: "Geofencing Comer Fora",
+    defaultHook:
+      "Você está pertinho da nossa loja! Garanta seu passe no salão sem fila e ganhe Giftback.",
   },
   {
-    id: "cohort-local-leads",
-    name: "Leads da região (trabalham/moram a 1km e nunca pediram)",
-    type: "Lead Local",
-    audienceSize: 890,
-    inactivityDays: 0,
-    recommendedChannel: "Vitrine Comer Fora + Geolocalização",
-    defaultHook: "Conheça nosso salão hoje sem fila e desbloqueie seu primeiro benefício.",
+    id: "wb-vip-salao",
+    name: "Clientes que avaliaram 5★ nos últimos 90 dias",
+    type: "Fidelidade VIP",
+    audienceSize: 115,
+    recommendedChannel: "Convite VIP Clube Comer Fora",
+    defaultHook:
+      "Como cliente VIP 5 estrelas, liberamos uma condição especial para você trazer acompanhantes.",
   },
 ];
 
-export function generatePartnerPlaybook(params: {
+export function generatePartnerPlaybook({
+  restaurantName,
+  cuisine,
+  seasonId,
+  groupSize,
+}: {
   restaurantName: string;
   cuisine: string;
   seasonId: SeasonId;
   groupSize: number;
 }) {
-  const season = SEASONS[params.seasonId];
-  const isDecember = params.seasonId === "dezembro";
-
+  const season = SEASONS[seasonId] || SEASONS.dezembro;
   return {
-    title: isDecember
-      ? `Confraternização de Fim de Ano • ${params.restaurantName} (${params.groupSize} lugares)`
-      : `${season.label} • Experiência Especial ${params.restaurantName}`,
-    description: `${season.defaultGroupIdea} | Ambientação: ${season.defaultDecorTip} | Vagas reservadas: ${params.groupSize} pessoas.`,
+    title: `${season.label} no ${restaurantName} (${groupSize} lugares)`,
+    description: `Experiência temática de ${cuisine} preparada para ${groupSize} pessoas com menu fechado, reserva prioritária no salão e ambientação especial.`,
     decorChecklist: [
       season.defaultDecorTip,
-      `Placa de mesa com QR Code Comer Fora para check-in sem fila (${params.cuisine}).`,
-      "Treinamento rápido da brigada para recepcionar reservas do app com welcome item.",
+      `Placa de boas-vindas personalizada para grupos de até ${groupSize} pessoas.`,
+      "QR Code exclusivo na mesa para check-in rápido e crédito de Giftback ao final.",
     ],
-    inviteMessage: `Olá! Estamos organizando pacotes especiais de ${season.label} no ${params.restaurantName} para grupos de até ${params.groupSize} pessoas, com ambientação temática e benefício exclusivo pelo iFood Comer Fora.`,
+    inviteMessage: `Celebre ${season.label} no ${restaurantName}! Reservamos uma experiência exclusiva de ${cuisine} para seu grupo de ${groupSize} pessoas com benefício especial no salão pelo iFood Comer Fora.`,
   };
 }
 
-export function parseCampaignMeta(campaign: { title: string; description: string }) {
+export function parseCampaignMeta(campaign: { title: string }): {
+  kind: "idle" | "event" | "winback";
+  seasonId: SeasonId;
+  cleanTitle: string;
+} {
   const eventMatch = campaign.title.match(/^\[EVENTO:([a-z]+)\]\s*(.*)$/i);
   if (eventMatch) {
     const rawSeason = eventMatch[1].toLowerCase() as SeasonId;
-    const seasonId: SeasonId = rawSeason in SEASONS ? rawSeason : "dezembro";
+    const seasonId = SEASONS[rawSeason] ? rawSeason : "dezembro";
     return {
-      kind: "event" as const,
+      kind: "event",
       seasonId,
-      cleanTitle: eventMatch[2].trim(),
+      cleanTitle: eventMatch[2] || campaign.title,
     };
   }
 
   const winbackMatch = campaign.title.match(/^\[WINBACK\]\s*(.*)$/i);
   if (winbackMatch) {
     return {
-      kind: "winback" as const,
-      seasonId: "default" as SeasonId,
-      cleanTitle: winbackMatch[1].trim(),
+      kind: "winback",
+      seasonId: "default",
+      cleanTitle: winbackMatch[1] || campaign.title,
     };
   }
 
   return {
-    kind: "idle" as const,
-    seasonId: "default" as SeasonId,
+    kind: "idle",
+    seasonId: "default",
     cleanTitle: campaign.title,
   };
 }
