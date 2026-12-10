@@ -2,69 +2,205 @@ export type RestaurantLocation = {
   address: string;
   neighborhood: string;
   reference: string;
+  lat: number;
+  lng: number;
+  mapsQueryUrl: string;
   directionsUrl: string;
-  embedUrl: string;
+  embedMapUrl: string;
 };
 
-export type SalonQueueStatus = {
-  isFree: boolean;
-  queueCount: number;
-  waitMinutes: number;
-  label: string;
-  sublabel: string;
+export type RealtimeHub = {
+  id: string;
+  name: string;
+  category: "Evento Gastronômico" | "Shopping" | "Polo Corporativo & Cultural";
+  neighborhood: string;
+  lat: number;
+  lng: number;
+  contextHint: string;
 };
 
-const KNOWN_LOCATIONS: Record<string, { address: string; neighborhood: string; reference: string }> = {
-  bistro: {
-    address: "Rua Amauri, 255 - Itaim Bibi, São Paulo - SP",
-    neighborhood: "Itaim Bibi",
-    reference: "Polo Faria Lima • 4 min a pé",
+export const REALTIME_HUBS: RealtimeHub[] = [
+  {
+    id: "hub-ibirapuera",
+    name: "Festival Gastronômico • Parque Ibirapuera",
+    category: "Evento Gastronômico",
+    neighborhood: "Vila Mariana / Moema",
+    lat: -23.5874,
+    lng: -46.6576,
+    contextHint: "Saindo de festival gastronômico ao ar livre buscando almoço ou jantar próximo",
   },
-  burger: {
-    address: "Rua Augusta, 1524 - Consolação, São Paulo - SP",
-    neighborhood: "Consolação / Paulista",
-    reference: "Corredor Paulista • Metrô Consolação",
-  },
-  cantina: {
-    address: "Rua dos Pinheiros, 480 - Pinheiros, São Paulo - SP",
+  {
+    id: "hub-eldorado",
+    name: "Shopping Eldorado & Estação Hebraica",
+    category: "Shopping",
     neighborhood: "Pinheiros",
-    reference: "Polo Pinheiros • Próximo à Fradique",
+    lat: -23.5724,
+    lng: -46.6958,
+    contextHint: "Estou no Shopping Eldorado e quero opções boas de restaurante aqui perto",
   },
-  forno: {
-    address: "Av. Roque Petroni Júnior, 1089 - Brooklin, São Paulo - SP",
-    neighborhood: "Brooklin / Morumbi",
-    reference: "Eixo Berrini • Acesso Piso Lazer",
+  {
+    id: "hub-paulista",
+    name: "Feira Cultural & Gastronômica • Av. Paulista",
+    category: "Polo Corporativo & Cultural",
+    neighborhood: "Bela Vista / Jardins",
+    lat: -23.5614,
+    lng: -46.6559,
+    contextHint: "Passeando na Av. Paulista e procurando um lugar sem fila para comer agora",
   },
-  sushi: {
-    address: "Rua Galvão Bueno, 412 - Liberdade, São Paulo - SP",
+  {
+    id: "hub-analia",
+    name: "Shopping Anália Franco",
+    category: "Shopping",
+    neighborhood: "Tatuapé",
+    lat: -23.5615,
+    lng: -46.5608,
+    contextHint: "Estou no Shopping Anália Franco querendo jantar bem na região do Tatuapé",
+  },
+  {
+    id: "hub-liberdade",
+    name: "Feirinha Gastronômica da Liberdade",
+    category: "Evento Gastronômico",
     neighborhood: "Liberdade",
-    reference: "Polo Liberdade • 250m do Metrô",
+    lat: -23.5553,
+    lng: -46.6356,
+    contextHint: "Visitando a feira da Liberdade e buscando restaurante com benefício no salão",
+  },
+];
+
+function buildUrls(address: string, lat: number, lng: number) {
+  const encoded = encodeURIComponent(address);
+  const delta = 0.0045;
+  const bbox = `${lng - delta}%2C${lat - delta}%2C${lng + delta}%2C${lat + delta}`;
+  return {
+    mapsQueryUrl: `https://www.google.com/maps/search/?api=1&query=${encoded}`,
+    directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${encoded}`,
+    embedMapUrl: `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat}%2C${lng}`,
+  };
+}
+
+export const RESTAURANT_LOCATIONS: Record<string, RestaurantLocation> = {
+  "rest-bistro": {
+    address: "Rua Pedroso Alvarenga, 706 - Itaim Bibi, São Paulo - SP",
+    neighborhood: "Itaim Bibi",
+    reference: "Corredor gastronômico Pedroso Alvarenga • Próximo à Av. Faria Lima",
+    lat: -23.5844,
+    lng: -46.6789,
+    ...buildUrls("Rua Pedroso Alvarenga, 706 - Itaim Bibi, São Paulo - SP", -23.5844, -46.6789),
+  },
+  "rest-burger": {
+    address: "Rua dos Pinheiros, 320 - Pinheiros, São Paulo - SP",
+    neighborhood: "Pinheiros",
+    reference: "A 3 min a pé do Metrô Fradique Coutinho",
+    lat: -23.5653,
+    lng: -46.6834,
+    ...buildUrls("Rua dos Pinheiros, 320 - Pinheiros, São Paulo - SP", -23.5653, -46.6834),
+  },
+  "rest-cantina": {
+    address: "Rua Avanhandava, 40 - Bela Vista, São Paulo - SP",
+    neighborhood: "Bela Vista / Consolação",
+    reference: "Boulevard gastronômico iluminado • Travessa da Rua Augusta",
+    lat: -23.5504,
+    lng: -46.6472,
+    ...buildUrls("Rua Avanhandava, 40 - Bela Vista, São Paulo - SP", -23.5504, -46.6472),
+  },
+  "rest-forno": {
+    address: "Rua Ferreira de Araújo, 732 - Pinheiros, São Paulo - SP",
+    neighborhood: "Pinheiros / Alto de Pinheiros",
+    reference: "Rua arborizada gastronômica • Próximo ao Shopping Eldorado",
+    lat: -23.5648,
+    lng: -46.6975,
+    ...buildUrls("Rua Ferreira de Araújo, 732 - Pinheiros, São Paulo - SP", -23.5648, -46.6975),
+  },
+  "rest-sushi": {
+    address: "Rua Galvão Bueno, 425 - Liberdade, São Paulo - SP",
+    neighborhood: "Liberdade",
+    reference: "A 250m da Estação Japão-Liberdade do Metrô",
+    lat: -23.5579,
+    lng: -46.6348,
+    ...buildUrls("Rua Galvão Bueno, 425 - Liberdade, São Paulo - SP", -23.5579, -46.6348),
+  },
+  "rest-vila": {
+    address: "Rua Fidalga, 314 - Vila Madalena, São Paulo - SP",
+    neighborhood: "Vila Madalena",
+    reference: "Coração boêmio e gastronômico da Vila Madalena",
+    lat: -23.5567,
+    lng: -46.6901,
+    ...buildUrls("Rua Fidalga, 314 - Vila Madalena, São Paulo - SP", -23.5567, -46.6901),
+  },
+  "rest-jardins": {
+    address: "Alameda Lorena, 1821 - Jardins, São Paulo - SP",
+    neighborhood: "Jardins",
+    reference: "Esquina com Rua Augusta • Próximo à Av. Paulista",
+    lat: -23.5632,
+    lng: -46.6695,
+    ...buildUrls("Alameda Lorena, 1821 - Jardins, São Paulo - SP", -23.5632, -46.6695),
+  },
+  "rest-mariana": {
+    address: "Rua Áurea, 307 - Vila Mariana, São Paulo - SP",
+    neighborhood: "Vila Mariana",
+    reference: "A 6 min do Parque Ibirapuera e Metrô Ana Rosa",
+    lat: -23.5858,
+    lng: -46.6419,
+    ...buildUrls("Rua Áurea, 307 - Vila Mariana, São Paulo - SP", -23.5858, -46.6419),
+  },
+  "rest-tatuape": {
+    address: "Rua Itapura, 1120 - Tatuapé, São Paulo - SP",
+    neighborhood: "Tatuapé",
+    reference: "Polo gastronômico da Zona Leste • Próximo ao Shopping Anália Franco",
+    lat: -23.5458,
+    lng: -46.5736,
+    ...buildUrls("Rua Itapura, 1120 - Tatuapé, São Paulo - SP", -23.5458, -46.5736),
+  },
+  "rest-verde": {
+    address: "Av. Brigadeiro Faria Lima, 2705 - Jardim Paulistano, São Paulo - SP",
+    neighborhood: "Faria Lima / Itaim",
+    reference: "Eixo financeiro Faria Lima • Em frente ao Shopping Iguatemi",
+    lat: -23.5754,
+    lng: -46.6892,
+    ...buildUrls("Av. Brigadeiro Faria Lima, 2705 - Jardim Paulistano, São Paulo - SP", -23.5754, -46.6892),
   },
 };
 
 export function getRestaurantLocation(id: string, name: string): RestaurantLocation {
-  const keySource = `${id} ${name}`.toLowerCase();
-  let matched = KNOWN_LOCATIONS.bistro;
-
-  if (keySource.includes("burger") || keySource.includes("fogo")) {
-    matched = KNOWN_LOCATIONS.burger;
-  } else if (keySource.includes("cantina") || keySource.includes("lia")) {
-    matched = KNOWN_LOCATIONS.cantina;
-  } else if (keySource.includes("forno") || keySource.includes("brasa")) {
-    matched = KNOWN_LOCATIONS.forno;
-  } else if (keySource.includes("sushi") || keySource.includes("kai")) {
-    matched = KNOWN_LOCATIONS.sushi;
-  }
-
-  const query = encodeURIComponent(`${name}, ${matched.address}`);
-
+  if (RESTAURANT_LOCATIONS[id]) return RESTAURANT_LOCATIONS[id];
+  const fallbackAddr = `${name}, São Paulo - SP`;
   return {
-    address: matched.address,
-    neighborhood: matched.neighborhood,
-    reference: matched.reference,
-    directionsUrl: `https://www.google.com/maps/dir/?api=1&destination=${query}`,
-    embedUrl: `https://maps.google.com/maps?q=${query}&t=&z=15&ie=UTF8&iwloc=&output=embed`,
+    address: fallbackAddr,
+    neighborhood: "São Paulo",
+    reference: "Unidade integrada ao iFood Comer Fora",
+    lat: -23.5614,
+    lng: -46.6559,
+    ...buildUrls(fallbackAddr, -23.5614, -46.6559),
   };
+}
+
+export function calculateDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Number((R * c).toFixed(1));
+}
+
+export function formatTravelEstimate(distanceKm: number): string {
+  if (distanceKm <= 1.2) {
+    const meters = Math.max(120, Math.round(distanceKm * 1000));
+    const walkMin = Math.max(2, Math.round(distanceKm * 13));
+    return `${meters} m • ~${walkMin} min a pé`;
+  }
+  const driveMin = Math.max(4, Math.round(distanceKm * 3.2));
+  return `${distanceKm.toFixed(1)} km • ~${driveMin} min de carro`;
 }
 
 export function getSalonQueueStatus(params: {
@@ -72,28 +208,24 @@ export function getSalonQueueStatus(params: {
   hasActiveCampaign: boolean;
   maxIdlePercent: number;
   liveCheckinsCount: number;
-}): SalonQueueStatus {
-  const { restaurantId, hasActiveCampaign, maxIdlePercent, liveCheckinsCount } = params;
-
-  if (hasActiveCampaign || maxIdlePercent >= 45) {
+}) {
+  if (params.maxIdlePercent >= 50 || params.hasActiveCampaign) {
     return {
       isFree: true,
-      queueCount: 0,
-      waitMinutes: 0,
-      label: "Sem fila • Mesas livres agora",
-      sublabel: "Janela de baixa lotação no salão",
+      label: "Salão livre • Sem fila agora",
+      sublabel: `${Math.max(45, params.maxIdlePercent)}% de mesas disponíveis neste horário`,
     };
   }
-
-  const hash = Array.from(restaurantId).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const queueCount = 3 + ((hash + liveCheckinsCount) % 5);
-  const waitMinutes = queueCount * 4;
-
+  if (params.liveCheckinsCount >= 4) {
+    return {
+      isFree: false,
+      label: "Movimento moderado • ~10 min",
+      sublabel: "Check-in antecipado garante prioridade na mesa",
+    };
+  }
   return {
-    isFree: false,
-    queueCount,
-    waitMinutes,
-    label: `Fila: ${queueCount} pessoas (~${waitMinutes} min)`,
-    sublabel: "Alta procura presencial neste horário",
+    isFree: true,
+    label: "Mesas disponíveis • Entrada imediata",
+    sublabel: "Validação instantânea pelo app Comer Fora",
   };
 }

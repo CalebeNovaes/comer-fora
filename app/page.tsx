@@ -9,7 +9,13 @@ import {
   RealisticQrCode,
 } from "@/components/BrandAssets";
 import { SeasonalAtmosphere } from "@/components/SeasonalAtmosphere";
-import { getRestaurantLocation, getSalonQueueStatus } from "@/lib/restaurantMeta";
+import {
+  getRestaurantLocation,
+  getSalonQueueStatus,
+  calculateDistanceKm,
+  formatTravelEstimate,
+  REALTIME_HUBS,
+} from "@/lib/restaurantMeta";
 import {
   SEASONS,
   DEFAULT_CALENDAR_EVENTS,
@@ -89,6 +95,7 @@ type Recommendation = {
   match_score: number;
   reason: string;
   suggested_dish: string;
+  distanceKm?: number;
 };
 
 type GuardrailDecision = {
@@ -146,8 +153,11 @@ function LargeStickerCard({
 export default function ComerForaApp() {
   const [tab, setTab] = useState<"partner" | "user">("partner");
   const [partnerSubTab, setPartnerSubTab] = useState<"idle" | "events" | "winback">("idle");
-  const [userSubTab, setUserSubTab] = useState<"concierge" | "calendar" | "winback">("concierge");
+  const [userSubTab, setUserSubTab] = useState<"realtime" | "concierge" | "calendar" | "winback">(
+    "realtime"
+  );
   const [activeSeason, setActiveSeason] = useState<SeasonId>("default");
+  const [lastAiEngineStatus, setLastAiEngineStatus] = useState<string>("Gemini 2.5 Flash • Pronto");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -179,6 +189,7 @@ export default function ComerForaApp() {
   const [eventDiscount, setEventDiscount] = useState(20);
   const [eventTitle, setEventTitle] = useState("");
   const [eventDescription, setEventDescription] = useState("");
+  const [generatingAiEvent, setGeneratingAiEvent] = useState(false);
   const [publishingEvent, setPublishingEvent] = useState(false);
   const [eventPublishedBanner, setEventPublishedBanner] = useState<string | null>(null);
 
@@ -186,12 +197,27 @@ export default function ComerForaApp() {
   const [selectedCohortId, setSelectedCohortId] = useState(WINBACK_COHORTS[0].id);
   const [winbackDiscount, setWinbackDiscount] = useState(25);
   const [winbackCopy, setWinbackCopy] = useState(WINBACK_COHORTS[0].defaultHook);
+  const [generatingAiWinback, setGeneratingAiWinback] = useState(false);
   const [publishingWinback, setPublishingWinback] = useState(false);
   const [winbackPublishedBanner, setWinbackPublishedBanner] = useState<string | null>(null);
 
-  // User Concierge state
+  // User Real-Time Location & Concierge state
   const [selectedPersonaId, setSelectedPersonaId] = useState("");
   const [selectedMallId, setSelectedMallId] = useState("");
+  const [realtimeLocationLabel, setRealtimeLocationLabel] = useState(
+    "Festival Gastronômico • Parque Ibirapuera"
+  );
+  const [realtimeCoords, setRealtimeCoords] = useState<{ lat: number; lng: number }>({
+    lat: -23.5874,
+    lng: -46.6576,
+  });
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsStatusText, setGpsStatusText] = useState(
+    "Simulando ponto em SP ou clique para ativar seu GPS real"
+  );
+  const [realtimeIntent, setRealtimeIntent] = useState(
+    "Estou saindo do evento gastronômico e quero descobrir restaurantes próximos sem fila com benefício."
+  );
   const [planText, setPlanText] = useState(
     "Quero um almoço executivo rápido entre reuniões com bom custo-benefício."
   );
@@ -314,7 +340,6 @@ export default function ComerForaApp() {
     : 0;
   const willTriggerGuardrail = desiredDiscount > effectiveCap;
 
-  // Separate campaigns by type using structured prefix
   const parsedCampaigns = campaigns.map((c) => ({
     raw: c,
     meta: parseCampaignMeta(c),
@@ -346,6 +371,20 @@ export default function ComerForaApp() {
   const winbackCampaigns = parsedCampaigns.filter(
     (item) => item.meta.kind === "winback" && item.restaurant
   );
+
+  // Sorted restaurants by distance from current realtime coordinates
+  const nearestRestaurants = [...restaurants]
+    .map((r) => {
+      const loc = getRestaurantLocation(r.id, r.name);
+      const distanceKm = calculateDistanceKm(
+        realtimeCoords.lat,
+        realtimeCoords.lng,
+        loc.lat,
+        loc.lng
+      );
+      return { restaurant: r, location: loc, distanceKm };
+    })
+    .sort((a, b) => a.distanceKm - b.distanceKm);
 
   async function handleConfigUpdate(updates: {
     comer_fora_active?: boolean;
@@ -380,6 +419,12 @@ export default function ComerForaApp() {
       const sug = await sugRes.json();
       if (!sugRes.ok) throw new Error(sug.error || "Erro ao sugerir campanha");
 
+      setLastAiEngineStatus(
+        sug.ai_source === "ai"
+          ? "Gemini AI Ativo (Resposta em tempo real)"
+          : `Motor: ${sug.ai_source}`
+      );
+
       const chosenSlotId = restSlots.some((s) => s.id === selectedSlotId)
         ? selectedSlotId
         : sug.draft.slot_id;
@@ -409,6 +454,39 @@ export default function ComerForaApp() {
       setError(e instanceof Error ? e.message : "Erro ao gerar campanha");
     } finally {
       setGeneratingCamp(false);
+    }
+  }
+
+  async function handleAskGeminiForSeasonalEvent() {
+    if (!currentRest) return;
+    setGeneratingAiEvent(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/partner/suggest-campaign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          restaurant_id: currentRest.id,
+          theme_context: `Data comemorativa: ${SEASONS[eventSeasonId].label} (${SEASONS[eventSeasonId].monthLabel}), grupo de ${eventGroupSize} pessoas`,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.draft) {
+        setLastAiEngineStatus(
+          data.ai_source === "ai"
+            ? "Gemini AI Ativo (Resposta em tempo real)"
+            : `Motor: ${data.ai_source}`
+        );
+        const season = SEASONS[eventSeasonId];
+        setEventTitle(`${season.label} • ${data.draft.title}`);
+        setEventDescription(
+          `${data.draft.description} | Ambientação sugerida: ${season.defaultDecorTip}`
+        );
+      }
+    } catch {
+      // Keep local playbook if network fails
+    } finally {
+      setGeneratingAiEvent(false);
     }
   }
 
@@ -446,6 +524,39 @@ export default function ComerForaApp() {
       setError(e instanceof Error ? e.message : "Erro ao publicar evento");
     } finally {
       setPublishingEvent(false);
+    }
+  }
+
+  async function handleAskGeminiForWinback() {
+    if (!currentRest) return;
+    setGeneratingAiWinback(true);
+    setError(null);
+    try {
+      const cohort =
+        WINBACK_COHORTS.find((c) => c.id === selectedCohortId) || WINBACK_COHORTS[0];
+      const res = await fetch("/api/partner/suggest-campaign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          restaurant_id: currentRest.id,
+          winback_segment: cohort.name,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.draft) {
+        setLastAiEngineStatus(
+          data.ai_source === "ai"
+            ? "Gemini AI Ativo (Resposta em tempo real)"
+            : `Motor: ${data.ai_source}`
+        );
+        setWinbackCopy(
+          `Convite especial do ${currentRest.name}: ${data.draft.title} — ${data.draft.description}`
+        );
+      }
+    } catch {
+      // Keep default copy on error
+    } finally {
+      setGeneratingAiWinback(false);
     }
   }
 
@@ -489,6 +600,114 @@ export default function ComerForaApp() {
     }
   }
 
+  function handleRequestBrowserGps() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsStatusText("GPS indisponível neste navegador — use um dos locais abaixo.");
+      return;
+    }
+    setGpsLoading(true);
+    setGpsStatusText("Solicitando permissão de localização GPS...");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setRealtimeCoords({ lat, lng });
+        setRealtimeLocationLabel(`Minha Localização GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+        setGpsStatusText("GPS conectado em tempo real!");
+        setGpsLoading(false);
+      },
+      () => {
+        setGpsStatusText(
+          "Permissão GPS não concedida — mantendo localização selecionada em São Paulo."
+        );
+        setGpsLoading(false);
+      },
+      { timeout: 6000 }
+    );
+  }
+
+  function handleManualLocationChange(val: string) {
+    setRealtimeLocationLabel(val);
+    const lower = val.toLowerCase();
+    if (lower.includes("ibirapuera") || lower.includes("mariana") || lower.includes("moema")) {
+      setRealtimeCoords({ lat: -23.5874, lng: -46.6576 });
+    } else if (lower.includes("eldorado") || lower.includes("pinheiros") || lower.includes("madalena")) {
+      setRealtimeCoords({ lat: -23.5724, lng: -46.6958 });
+    } else if (lower.includes("paulista") || lower.includes("jardins") || lower.includes("augusta")) {
+      setRealtimeCoords({ lat: -23.5614, lng: -46.6559 });
+    } else if (lower.includes("tatuap") || lower.includes("analia") || lower.includes("anália")) {
+      setRealtimeCoords({ lat: -23.5615, lng: -46.5608 });
+    } else if (lower.includes("liberdade") || lower.includes("centro") || lower.includes("sé")) {
+      setRealtimeCoords({ lat: -23.5553, lng: -46.6356 });
+    } else if (lower.includes("itaim") || lower.includes("faria lima") || lower.includes("iguatemi")) {
+      setRealtimeCoords({ lat: -23.5785, lng: -46.6845 });
+    }
+  }
+
+  async function handleRealtimeSearch() {
+    if (!selectedPersonaId) return;
+    setRecommending(true);
+    setError(null);
+    setActiveRec(null);
+    setLastCheckin(null);
+    setLastFeedback(null);
+
+    const topNearestSummary = nearestRestaurants
+      .slice(0, 4)
+      .map(
+        (n) =>
+          `${n.restaurant.name} (${n.restaurant.cuisine}, a ${n.distanceKm} km em ${n.location.neighborhood})`
+      )
+      .join("; ");
+
+    const composedPrompt = `[MODO TEMPO REAL • LOCALIZAÇÃO ATUAL: ${realtimeLocationLabel}] ${realtimeIntent}. Restaurantes mais próximos por GPS agora: ${topNearestSummary}. Monte um roteiro prático priorizando proximidade e menor fila.`;
+
+    try {
+      const res = await fetch("/api/user/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          persona_id: selectedPersonaId,
+          plan_text: composedPrompt,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao analisar roteiro em tempo real");
+
+      const enriched: Recommendation[] = (data.recommendations || [])
+        .map((rec: Recommendation) => {
+          const loc = getRestaurantLocation(rec.restaurant.id, rec.restaurant.name);
+          const dist = calculateDistanceKm(
+            realtimeCoords.lat,
+            realtimeCoords.lng,
+            loc.lat,
+            loc.lng
+          );
+          return {
+            ...rec,
+            distanceKm: dist,
+            reason: `A ${formatTravelEstimate(dist)} de ${realtimeLocationLabel}. ${rec.reason}`,
+          };
+        })
+        .sort(
+          (a: Recommendation, b: Recommendation) =>
+            (a.distanceKm ?? 99) - (b.distanceKm ?? 99)
+        );
+
+      setRecommendations(enriched);
+      setRecSource(data.ai_source || null);
+      setLastAiEngineStatus(
+        data.ai_source === "ai"
+          ? "Gemini AI Ativo (Roteiro em tempo real gerado)"
+          : `Motor: ${data.ai_source || "ativo"}`
+      );
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erro ao buscar roteiros próximos");
+    } finally {
+      setRecommending(false);
+    }
+  }
+
   async function handleRecommend() {
     if (!selectedPersonaId || !planText.trim()) return;
     setRecommending(true);
@@ -510,6 +729,11 @@ export default function ComerForaApp() {
       if (!res.ok) throw new Error(data.error || "Erro ao buscar recomendações");
       setRecommendations(data.recommendations || []);
       setRecSource(data.ai_source || null);
+      setLastAiEngineStatus(
+        data.ai_source === "ai"
+          ? "Gemini AI Ativo (Resposta em tempo real)"
+          : `Motor: ${data.ai_source || "ativo"}`
+      );
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erro ao buscar recomendações");
     } finally {
@@ -642,8 +866,6 @@ export default function ComerForaApp() {
   const incrementalCount = checkins.filter((c) => c.is_incremental).length;
   const incrementalPct =
     totalCheckins > 0 ? Math.round((incrementalCount / totalCheckins) * 100) : 0;
-  const totalGiftback =
-    checkins.reduce((acc, c) => acc + Number(c.giftback_cents || 0), 0) / 100;
 
   const activeRecLocation = activeRec
     ? getRestaurantLocation(activeRec.restaurant.id, activeRec.restaurant.name)
@@ -675,7 +897,7 @@ export default function ComerForaApp() {
 
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-[#1A1A1A] pb-20 relative">
-      {/* Dynamic Seasonal Atmosphere (Snow in Dec, Hearts in Jun, Confetti, Petals, etc.) */}
+      {/* Dynamic Seasonal Atmosphere + Corner Decorations */}
       <SeasonalAtmosphere
         seasonId={activeSeason}
         onReset={() => setActiveSeason("default")}
@@ -693,7 +915,7 @@ export default function ComerForaApp() {
               </span>
               <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-full">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                IA + Guardrails + Growth CRM
+                {lastAiEngineStatus}
               </span>
             </div>
           </div>
@@ -742,13 +964,13 @@ export default function ComerForaApp() {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-bold text-red-200 border border-white/10">
-                    <span>iFood para Restaurantes • Central de Crescimento de Salão</span>
+                    <span>iFood para Restaurantes • {restaurants.length} Lojas Integradas em SP</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
                     Atraia novos públicos, lote datas comemorativas e resgate clientes inativos
                   </h1>
                   <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                    A IA gera campanhas para horários ociosos, roteiros de decoração e confraternizações de fim de ano e mensagens de reativação de leads — tudo blindado pelo guardrail de margem da sua loja.
+                    O Gemini AI sugere campanhas para horários vazios, decoração e confraternizações de fim de ano e resgate de leads — sempre protegido pela trava determinística de margem.
                   </p>
                 </div>
 
@@ -805,11 +1027,11 @@ export default function ComerForaApp() {
               </div>
             </section>
 
-            {/* Storefront Selector */}
+            {/* Storefront Selector (10 Restaurants) */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
-                  Lojas Integradas ({restaurants.length})
+                  Lojas Integradas ({restaurants.length} endereços reais em São Paulo)
                 </h2>
                 <span className="text-xs font-semibold text-zinc-500">
                   Selecione a unidade para gerenciar
@@ -1212,6 +1434,12 @@ export default function ComerForaApp() {
                             </div>
                           </div>
 
+                          {lastCampOutput.rationale && (
+                            <p className="text-xs text-zinc-700 bg-white p-3 rounded-xl border border-amber-200/70">
+                              <strong>Racional da IA:</strong> {lastCampOutput.rationale}
+                            </p>
+                          )}
+
                           {lastCampOutput.guardrail.applied && (
                             <p className="text-xs font-bold text-amber-950 bg-amber-200/70 px-3 py-2 rounded-xl">
                               Trava ativada: {lastCampOutput.guardrail.reasons.join(" • ")}
@@ -1279,12 +1507,16 @@ export default function ComerForaApp() {
                           A IA monta o pacote de atração, sugere a ambientação física do salão e publica no Calendário do Cliente.
                         </p>
                       </div>
-                      <span className="text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">
-                        Teto Seguro: {effectiveCap}%
-                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAskGeminiForSeasonalEvent}
+                        disabled={generatingAiEvent}
+                        className="text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-2 rounded-xl transition cursor-pointer"
+                      >
+                        {generatingAiEvent ? "Consultando Gemini..." : "Refinar Ideia com Gemini"}
+                      </button>
                     </div>
 
-                    {/* Season Selector */}
                     <div>
                       <label className="block text-xs font-bold text-zinc-600 mb-2">
                         1. Escolha a Data Comemorativa ou Sazonalidade:
@@ -1318,7 +1550,6 @@ export default function ComerForaApp() {
                       </div>
                     </div>
 
-                    {/* AI Playbook for Decor + Group Invitation */}
                     <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-extrabold text-zinc-900">
@@ -1346,7 +1577,6 @@ export default function ComerForaApp() {
                       </div>
                     </div>
 
-                    {/* Editable Event Package & Guardrail */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label className="block text-xs font-bold text-zinc-600 mb-1">
@@ -1457,9 +1687,14 @@ export default function ComerForaApp() {
                           Identifique quem parou de pedir ou leads locais e dispare um convite presencial com margem protegida.
                         </p>
                       </div>
-                      <span className="text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 rounded-full">
-                        Teto Seguro: {effectiveCap}%
-                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAskGeminiForWinback}
+                        disabled={generatingAiWinback}
+                        className="text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-2 rounded-xl transition cursor-pointer"
+                      >
+                        {generatingAiWinback ? "Gerando copy..." : "Gerar Mensagem com Gemini"}
+                      </button>
                     </div>
 
                     <div className="space-y-2.5">
@@ -1663,7 +1898,7 @@ export default function ComerForaApp() {
             </div>
           </>
         ) : (
-          /* CONSUMER APP VIEW — CONCIERGE + SEASONAL CALENDAR + WIN-BACK CLUB */
+          /* CONSUMER APP VIEW — REALTIME GPS + CONCIERGE + CALENDAR + WIN-BACK */
           <>
             {/* Dynamic Seasonal Hero Banner */}
             <section
@@ -1679,12 +1914,16 @@ export default function ComerForaApp() {
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
                     {activeSeason === "dezembro"
                       ? "Reserve sua confraternização de fim de ano com clima natalino"
-                      : activeSeason === "namorados"
-                        ? "Noite especial a dois com ambientação romântica e benefício"
-                        : "Qual é o seu roteiro para comer fora hoje?"}
+                      : activeSeason === "halloween"
+                        ? "Noite de Halloween com abóboras, teias e drinks especiais"
+                        : activeSeason === "maes"
+                          ? "Almoço especial de Dia das Mães com rosas vermelhas"
+                          : activeSeason === "carnaval"
+                            ? "Esquenta e pós-bloco de Carnaval com benefício no salão"
+                            : "Descubra restaurantes ao seu redor em tempo real"}
                   </h1>
                   <p className="text-sm sm:text-base text-white/90 leading-relaxed">
-                    Explore roteiros do dia a dia, confira o calendário de datas comemorativas com ambientação temática ou resgate seus convites VIP de retorno.
+                    Use o Modo Tempo Real perto de eventos gastronômicos ou shoppings, planeje roteiros com o Concierge IA ou explore datas comemorativas temáticas.
                   </p>
 
                   {/* Quick Theme Switcher Pills */}
@@ -1722,6 +1961,17 @@ export default function ComerForaApp() {
             {/* Consumer Sub-Navigation Tabs */}
             <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-[#E5E5E8] shadow-sm">
               <button
+                onClick={() => setUserSubTab("realtime")}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
+                  userSubTab === "realtime"
+                    ? "bg-[#EA1D2C] text-white shadow-sm"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                <span>1. Modo Tempo Real (Perto de Mim)</span>
+              </button>
+              <button
                 onClick={() => setUserSubTab("concierge")}
                 className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                   userSubTab === "concierge"
@@ -1729,7 +1979,7 @@ export default function ComerForaApp() {
                     : "text-zinc-600 hover:bg-zinc-100"
                 }`}
               >
-                1. Concierge & Roteiros
+                2. Concierge & Roteiros
               </button>
               <button
                 onClick={() => setUserSubTab("calendar")}
@@ -1739,9 +1989,9 @@ export default function ComerForaApp() {
                     : "text-zinc-600 hover:bg-zinc-100"
                 }`}
               >
-                <span>2. Calendário & Datas Especiais</span>
+                <span>3. Calendário & Datas Especiais</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-black/15">
-                  {allCalendarEvents.length} eventos
+                  {allCalendarEvents.length}
                 </span>
               </button>
               <button
@@ -1752,9 +2002,9 @@ export default function ComerForaApp() {
                     : "text-zinc-600 hover:bg-zinc-100"
                 }`}
               >
-                <span>3. Convites VIP & Reativação</span>
+                <span>4. Convites VIP & Reativação</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-black/15">
-                  {winbackCampaigns.length} ofertas
+                  {winbackCampaigns.length}
                 </span>
               </button>
             </div>
@@ -1762,196 +2012,341 @@ export default function ComerForaApp() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Left 7 cols */}
               <div className="lg:col-span-7 space-y-6">
-                {userSubTab === "concierge" && (
-                  <>
-                    <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                            Quem está pedindo (Persona)
-                          </label>
-                          <select
-                            value={selectedPersonaId}
-                            onChange={(e) => setSelectedPersonaId(e.target.value)}
-                            className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
-                          >
-                            {personas.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} ({p.profile})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                {userSubTab === "realtime" && (
+                  <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 pb-4">
+                      <div>
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                          Geolocalização + Eventos Gastronômicos + IA
+                        </span>
+                        <h2 className="text-xl font-extrabold text-zinc-900 mt-0.5">
+                          Modo Tempo Real: Onde você está agora?
+                        </h2>
+                        <p className="text-xs text-zinc-500 mt-1">
+                          Ative o GPS ou informe o evento gastronômico/shopping em que você está para a IA traçar o melhor roteiro ao seu redor.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRequestBrowserGps}
+                        disabled={gpsLoading}
+                        className="bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer"
+                      >
+                        {gpsLoading ? "Buscando GPS..." : "Usar meu GPS agora"}
+                      </button>
+                    </div>
 
-                        <div>
-                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                            Região ou Polo (Opcional)
-                          </label>
-                          <select
-                            value={selectedMallId}
-                            onChange={(e) => setSelectedMallId(e.target.value)}
-                            className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
-                          >
-                            <option value="">
-                              Todos os roteiros (Rua, Escritório e Shoppings)
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                          Perfil do Cliente
+                        </label>
+                        <select
+                          value={selectedPersonaId}
+                          onChange={(e) => setSelectedPersonaId(e.target.value)}
+                          className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold bg-[#F7F7F8]"
+                        >
+                          {personas.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.profile})
                             </option>
-                            {malls.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.name} — {m.neighborhood}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                          ))}
+                        </select>
                       </div>
 
                       <div>
                         <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                          Conte seu roteiro ou ocasião
+                          Localização / Evento / Shopping Atual
                         </label>
-                        <textarea
-                          rows={2}
-                          value={planText}
-                          onChange={(e) => setPlanText(e.target.value)}
-                          placeholder="Ex: Quero um almoço rápido perto do trabalho, um jantar romântico ou confraternização..."
-                          className="w-full border border-zinc-200 rounded-2xl px-4 py-3 text-sm bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                        <input
+                          type="text"
+                          value={realtimeLocationLabel}
+                          onChange={(e) => handleManualLocationChange(e.target.value)}
+                          placeholder="Digite o shopping, bairro ou evento..."
+                          className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
                         />
-                        <div className="flex flex-wrap gap-2 mt-2.5">
-                          {[
-                            "Almoço executivo rápido entre reuniões",
-                            "Confraternização de fim de ano com a equipe",
-                            "Jantar especial a dois hoje à noite",
-                            "Happy hour com amigos pós-expediente",
-                            "Cinema às 16h + lanche no shopping",
-                          ].map((chip) => (
-                            <button
-                              key={chip}
-                              type="button"
-                              onClick={() => setPlanText(chip)}
-                              className="text-xs font-bold bg-[#F7F7F8] hover:bg-[#FFF0F1] hover:text-[#EA1D2C] border border-zinc-200 px-3 py-1.5 rounded-full transition cursor-pointer"
-                            >
-                              {chip}
-                            </button>
-                          ))}
-                        </div>
                       </div>
+                    </div>
 
-                      <button
-                        onClick={handleRecommend}
-                        disabled={recommending}
-                        className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
-                      >
-                        {recommending
-                          ? "Concierge IA analisando roteiro e benefícios..."
-                          : "Encontrar Restaurantes Agora"}
-                      </button>
-                    </section>
-
-                    {recommendations.length > 0 && (
-                      <section className="space-y-4">
-                        <div className="flex items-center justify-between px-1">
-                          <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
-                            Sugestões Personalizadas ({recommendations.length})
-                          </h2>
-                          {recSource && (
-                            <span className="text-[11px] font-bold text-zinc-400">
-                              Ranking: {recSource}
-                            </span>
-                          )}
-                        </div>
-
-                        {recommendations.map((rec, index) => {
-                          const loc = getRestaurantLocation(
-                            rec.restaurant.id,
-                            rec.restaurant.name
-                          );
-                          const queue = getQueueForRestaurant(rec.restaurant.id);
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-zinc-500">
+                          Atalhos de Eventos Gastronômicos & Shoppings em SP:
+                        </span>
+                        <span className="text-[11px] font-semibold text-emerald-700">
+                          {gpsStatusText}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {REALTIME_HUBS.map((hub) => {
+                          const active = realtimeLocationLabel === hub.name;
                           return (
-                            <div
-                              key={rec.restaurant.id}
-                              className={`bg-white rounded-3xl border overflow-hidden transition-all ${
-                                activeRec?.restaurant.id === rec.restaurant.id
-                                  ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
-                                  : "border-[#E5E5E8] shadow-sm hover:shadow-md"
+                            <button
+                              key={hub.id}
+                              type="button"
+                              onClick={() => {
+                                setRealtimeLocationLabel(hub.name);
+                                setRealtimeCoords({ lat: hub.lat, lng: hub.lng });
+                                setRealtimeIntent(hub.contextHint);
+                                setGpsStatusText(`Ponto fixado em ${hub.neighborhood}`);
+                              }}
+                              className={`text-xs font-extrabold px-3 py-1.5 rounded-full border transition cursor-pointer ${
+                                active
+                                  ? "bg-[#EA1D2C] text-white border-[#EA1D2C]"
+                                  : "bg-[#F7F7F8] text-zinc-700 border-zinc-200 hover:bg-[#FFF0F1] hover:text-[#EA1D2C]"
                               }`}
                             >
-                              <RestaurantStorefrontHeader
-                                id={rec.restaurant.id}
-                                name={rec.restaurant.name}
-                                cuisine={rec.restaurant.cuisine}
-                                badgeText={
-                                  rec.customer_discount > 0
-                                    ? `${rec.customer_discount}% OFF no Salão`
-                                    : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
-                                }
-                              />
-
-                              <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div className="space-y-2.5">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {index === 0 && (
-                                      <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
-                                        Melhor Escolha IA
-                                      </span>
-                                    )}
-                                    <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                                      {rec.match_score}% Match
-                                    </span>
-                                    <span
-                                      className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
-                                        queue.isFree
-                                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                          : "bg-amber-50 text-amber-800 border-amber-200"
-                                      }`}
-                                    >
-                                      {queue.label}
-                                    </span>
-                                  </div>
-
-                                  <p className="text-xs font-bold text-zinc-600">
-                                    {loc.address} •{" "}
-                                    <span className="text-zinc-400 font-semibold">
-                                      {loc.reference}
-                                    </span>
-                                  </p>
-
-                                  <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
-                                    {rec.reason}
-                                  </p>
-
-                                  <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
-                                    <span className="text-zinc-500">Sugestão do chef:</span>{" "}
-                                    <strong className="text-zinc-900">{rec.suggested_dish}</strong>
-                                  </div>
-                                </div>
-
-                                <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
-                                  <button
-                                    onClick={() => {
-                                      setActiveRec(rec);
-                                      setLastCheckin(null);
-                                      setLastFeedback(null);
-                                    }}
-                                    className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
-                                  >
-                                    Ir para o Salão
-                                  </button>
-                                  <a
-                                    href={loc.directionsUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="bg-[#F7F7F8] hover:bg-blue-50 text-blue-700 border border-zinc-200 hover:border-blue-200 text-xs font-extrabold px-4 py-2.5 rounded-2xl text-center whitespace-nowrap transition"
-                                  >
-                                    Como chegar ↗
-                                  </a>
-                                </div>
-                              </div>
-                            </div>
+                              {hub.name}
+                            </button>
                           );
                         })}
-                      </section>
-                    )}
-                  </>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                        O que você procura neste momento?
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={realtimeIntent}
+                        onChange={(e) => setRealtimeIntent(e.target.value)}
+                        className="w-full border border-zinc-200 rounded-2xl px-4 py-2.5 text-xs bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                      />
+                    </div>
+
+                    {/* Nearest Radar Preview */}
+                    <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-zinc-200 space-y-2">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 block">
+                        Radar ao vivo ao redor de {realtimeLocationLabel}
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {nearestRestaurants.slice(0, 3).map((item) => (
+                          <div
+                            key={item.restaurant.id}
+                            className="bg-white p-2.5 rounded-xl border border-zinc-200 text-xs"
+                          >
+                            <p className="font-extrabold text-zinc-900 truncate">
+                              {item.restaurant.name}
+                            </p>
+                            <p className="text-[11px] font-bold text-[#EA1D2C]">
+                              {formatTravelEstimate(item.distanceKm)}
+                            </p>
+                            <p className="text-[10px] text-zinc-500 truncate">
+                              {item.location.neighborhood}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handleRealtimeSearch}
+                      disabled={recommending}
+                      className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
+                    >
+                      {recommending
+                        ? "Gemini analisando localização, trânsito e lotação..."
+                        : "Gerar Roteiro Inteligente Perto de Mim"}
+                    </button>
+                  </section>
                 )}
+
+                {userSubTab === "concierge" && (
+                  <section className="bg-white p-6 rounded-3xl border border-[#E5E5E8] shadow-sm space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                          Quem está pedindo (Persona)
+                        </label>
+                        <select
+                          value={selectedPersonaId}
+                          onChange={(e) => setSelectedPersonaId(e.target.value)}
+                          className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                        >
+                          {personas.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.profile})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                          Região ou Polo (Opcional)
+                        </label>
+                        <select
+                          value={selectedMallId}
+                          onChange={(e) => setSelectedMallId(e.target.value)}
+                          className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                        >
+                          <option value="">
+                            Todos os roteiros (Rua, Escritório e Shoppings)
+                          </option>
+                          {malls.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} — {m.neighborhood}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
+                        Conte seu roteiro ou ocasião
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={planText}
+                        onChange={(e) => setPlanText(e.target.value)}
+                        placeholder="Ex: Quero um almoço rápido perto do trabalho, um jantar romântico ou confraternização..."
+                        className="w-full border border-zinc-200 rounded-2xl px-4 py-3 text-sm bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
+                      />
+                      <div className="flex flex-wrap gap-2 mt-2.5">
+                        {[
+                          "Almoço executivo rápido entre reuniões",
+                          "Confraternização de fim de ano com a equipe",
+                          "Jantar especial a dois hoje à noite",
+                          "Happy hour com amigos pós-expediente",
+                          "Cinema às 16h + lanche no shopping",
+                        ].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => setPlanText(chip)}
+                            className="text-xs font-bold bg-[#F7F7F8] hover:bg-[#FFF0F1] hover:text-[#EA1D2C] border border-zinc-200 px-3 py-1.5 rounded-full transition cursor-pointer"
+                          >
+                            {chip}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handleRecommend}
+                      disabled={recommending}
+                      className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
+                    >
+                      {recommending
+                        ? "Concierge IA analisando roteiro e benefícios..."
+                        : "Encontrar Restaurantes Agora"}
+                    </button>
+                  </section>
+                )}
+
+                {/* Shared Recommendations List for Realtime & Concierge */}
+                {(userSubTab === "realtime" || userSubTab === "concierge") &&
+                  recommendations.length > 0 && (
+                    <section className="space-y-4">
+                      <div className="flex items-center justify-between px-1">
+                        <h2 className="text-sm font-extrabold uppercase tracking-wider text-zinc-600">
+                          Roteiros Recomendados ({recommendations.length})
+                        </h2>
+                        {recSource && (
+                          <span className="text-[11px] font-bold text-zinc-500">
+                            Motor IA: {recSource}
+                          </span>
+                        )}
+                      </div>
+
+                      {recommendations.map((rec, index) => {
+                        const loc = getRestaurantLocation(
+                          rec.restaurant.id,
+                          rec.restaurant.name
+                        );
+                        const queue = getQueueForRestaurant(rec.restaurant.id);
+                        return (
+                          <div
+                            key={rec.restaurant.id}
+                            className={`bg-white rounded-3xl border overflow-hidden transition-all ${
+                              activeRec?.restaurant.id === rec.restaurant.id
+                                ? "border-[#EA1D2C] ring-2 ring-[#EA1D2C]/20 shadow-lg"
+                                : "border-[#E5E5E8] shadow-sm hover:shadow-md"
+                            }`}
+                          >
+                            <RestaurantStorefrontHeader
+                              id={rec.restaurant.id}
+                              name={rec.restaurant.name}
+                              cuisine={rec.restaurant.cuisine}
+                              badgeText={
+                                rec.customer_discount > 0
+                                  ? `${rec.customer_discount}% OFF no Salão`
+                                  : `Ticket R$ ${Number(rec.restaurant.avg_ticket).toFixed(0)}`
+                              }
+                            />
+
+                            <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                              <div className="space-y-2.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {index === 0 && (
+                                    <span className="text-[10px] font-extrabold uppercase bg-[#EA1D2C] text-white px-2.5 py-0.5 rounded-full">
+                                      Melhor Escolha IA
+                                    </span>
+                                  )}
+                                  {typeof rec.distanceKm === "number" && (
+                                    <span className="text-xs font-extrabold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                                      {formatTravelEstimate(rec.distanceKm)}
+                                    </span>
+                                  )}
+                                  <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                    {rec.match_score}% Match
+                                  </span>
+                                  <span
+                                    className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
+                                      queue.isFree
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : "bg-amber-50 text-amber-800 border-amber-200"
+                                    }`}
+                                  >
+                                    {queue.label}
+                                  </span>
+                                </div>
+
+                                <p className="text-xs font-bold text-zinc-600">
+                                  {loc.address} •{" "}
+                                  <span className="text-zinc-400 font-semibold">
+                                    {loc.reference}
+                                  </span>
+                                </p>
+
+                                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
+                                  {rec.reason}
+                                </p>
+
+                                <div className="inline-block bg-[#F7F7F8] border border-zinc-200 rounded-xl px-3 py-1.5 text-xs">
+                                  <span className="text-zinc-500">Sugestão do chef:</span>{" "}
+                                  <strong className="text-zinc-900">{rec.suggested_dish}</strong>
+                                </div>
+                              </div>
+
+                              <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
+                                <button
+                                  onClick={() => {
+                                    setActiveRec(rec);
+                                    setLastCheckin(null);
+                                    setLastFeedback(null);
+                                  }}
+                                  className="bg-[#EA1D2C] hover:bg-[#C81422] text-white text-xs font-extrabold px-5 py-3 rounded-2xl whitespace-nowrap shadow-md transition cursor-pointer"
+                                >
+                                  Ir para o Salão
+                                </button>
+                                <a
+                                  href={loc.directionsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="bg-[#F7F7F8] hover:bg-blue-50 text-blue-700 border border-zinc-200 hover:border-blue-200 text-xs font-extrabold px-4 py-2.5 rounded-2xl text-center whitespace-nowrap transition"
+                                >
+                                  Como chegar ↗
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </section>
+                  )}
 
                 {userSubTab === "calendar" && (
                   <section className="space-y-4">
@@ -1966,7 +2361,7 @@ export default function ComerForaApp() {
                           </h2>
                         </div>
                         <span className="text-xs text-zinc-500">
-                          Clique em uma data para ativar o clima temático
+                          Clique em uma data para ativar o clima e decorações
                         </span>
                       </div>
 
@@ -2064,7 +2459,7 @@ export default function ComerForaApp() {
                                 onClick={() => setActiveSeason(ev.seasonId)}
                                 className="text-xs font-extrabold text-zinc-700 hover:text-[#EA1D2C] underline cursor-pointer"
                               >
-                                Visualizar clima de {seasonCfg.monthLabel} no site
+                                Ativar clima de {seasonCfg.monthLabel} no site
                               </button>
                               <button
                                 type="button"
@@ -2380,17 +2775,20 @@ export default function ComerForaApp() {
                       Guia Rápido da Experiência
                     </span>
                     <h3 className="text-base font-extrabold text-zinc-900">
-                      Explore os 3 fluxos do App do Cliente
+                      Explore os 4 fluxos do App do Cliente
                     </h3>
                     <ol className="text-xs text-zinc-600 space-y-2.5 list-decimal list-inside leading-relaxed">
+                      <li>
+                        <strong>Modo Tempo Real (Perto de Mim):</strong> Ative o GPS ou selecione um evento gastronômico/shopping para a IA sugerir restaurantes próximos com distância exata.
+                      </li>
                       <li>
                         <strong>Concierge &amp; Roteiros:</strong> Descreva qualquer ocasião em texto livre e veja o ranking da IA, lotação e mapa.
                       </li>
                       <li>
-                        <strong>Calendário &amp; Datas Especiais:</strong> Clique em <strong>Dezembro</strong> ou <strong>Junho</strong> para ver o site mudar de clima (neve ou corações) e reservar eventos publicados pelo parceiro.
+                        <strong>Calendário &amp; Datas Especiais:</strong> Clique em <strong>Dezembro</strong> (neve + gorro de Papai Noel), <strong>Outubro</strong> (abóboras + teia de aranha), <strong>Maio</strong> (rosas vermelhas), <strong>Junho</strong> (corações) ou <strong>Fevereiro</strong> (trombeta com confete).
                       </li>
                       <li>
-                        <strong>Convites VIP &amp; Reativação:</strong> Resgate as campanhas de Win-back disparadas pelo restaurante e faça check-in no salão.
+                        <strong>Convites VIP &amp; Reativação:</strong> Resgate as campanhas de Win-back disparadas pelo restaurante.
                       </li>
                     </ol>
                   </section>
