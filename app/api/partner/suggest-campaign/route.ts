@@ -20,7 +20,7 @@ const SCHEMA = {
 };
 
 const SYSTEM =
-  "Você cria campanhas do iFood Comer Fora para restaurantes de shopping em São Paulo. " +
+  "Você cria campanhas do iFood Comer Fora para restaurantes parceiros (rua, polos comerciais e shoppings) em São Paulo. " +
   "Escolha a janela com mais mesas vazias, proponha um desconto percentual que atraia clientes " +
   "e escreva um título (até 60 caracteres) e uma descrição curta, em português do Brasil. " +
   "Não escreva percentuais nem valores no título ou na descrição: o sistema acrescenta o desconto aprovado. " +

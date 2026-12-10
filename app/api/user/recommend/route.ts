@@ -34,8 +34,9 @@ const SCHEMA = {
 };
 
 const SYSTEM =
-  "Você é o concierge do iFood Comer Fora em shoppings de São Paulo. " +
-  "Receba o plano em texto livre do cliente, seu perfil e a lista real de restaurantes com campanhas ativas. " +
+  "Você é o concierge do iFood Comer Fora em São Paulo. " +
+  "O cliente pode estar planejando qualquer tipo de roteiro presencial: almoço executivo entre reuniões, jantar a dois, happy hour com amigos, almoço em família no fim de semana ou um passeio no shopping. " +
+  "Receba o roteiro em texto livre do cliente, seu perfil e a lista real de restaurantes com campanhas ativas. " +
   "Ranqueie os restaurantes do mais adequado ao menos adequado para aquele momento, explicando em 1 frase objetiva o porquê " +
   "e sugerindo um item do cardápio informado. Nunca invente restaurantes nem percentuais de desconto. Responda apenas no JSON pedido.";
 
@@ -81,7 +82,7 @@ export async function POST(req: Request) {
 
   const prompt =
     `Cliente: ${persona.name} (${persona.profile})\n` +
-    `Plano no shopping: "${planText}"\n\n` +
+    `Roteiro / ocasião desejada: "${planText}"\n\n` +
     `Restaurantes disponíveis:\n` +
     catalog
       .map(
@@ -95,7 +96,7 @@ export async function POST(req: Request) {
 
   try {
     const out = await askGemini<RankResponse>({
-      cacheScope: "user-recommend",
+      cacheScope: "user-recommend-v2",
       system: SYSTEM,
       prompt,
       schema: SCHEMA,
@@ -107,7 +108,7 @@ export async function POST(req: Request) {
       restaurant_id: c.restaurant.id,
       match_score: Math.max(60, 95 - idx * 10),
       reason: c.campaign
-        ? `Campanha ativa (${c.campaign.title}) alinhada ao seu passeio no shopping.`
+        ? `Campanha ativa (${c.campaign.title}) alinhada ao seu roteiro de hoje.`
         : `Boa opção de ${c.restaurant.cuisine} com ticket médio de R$ ${c.restaurant.avg_ticket}.`,
       suggested_dish: Array.isArray(c.restaurant.menu) && c.restaurant.menu[0] ? String(c.restaurant.menu[0]) : "Combo da casa",
     }));

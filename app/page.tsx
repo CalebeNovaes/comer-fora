@@ -159,7 +159,7 @@ export default function ComerForaApp() {
   // User state
   const [selectedPersonaId, setSelectedPersonaId] = useState("");
   const [selectedMallId, setSelectedMallId] = useState("");
-  const [planText, setPlanText] = useState("Vou ao cinema às 16h e quero almoçar algo rápido antes sem gastar muito.");
+  const [planText, setPlanText] = useState("Quero um almoço executivo rápido entre reuniões com bom custo-benefício.");
   const [recommending, setRecommending] = useState(false);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [recSource, setRecSource] = useState<string | null>(null);
@@ -207,15 +207,12 @@ export default function ComerForaApp() {
       if (data.personas?.length && !selectedPersonaId) {
         setSelectedPersonaId(data.personas[0].id);
       }
-      if (data.malls?.length && !selectedMallId) {
-        setSelectedMallId(data.malls[0].id);
-      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erro inesperado");
     } finally {
       setLoading(false);
     }
-  }, [selectedRestId, selectedPersonaId, selectedMallId]);
+  }, [selectedRestId, selectedPersonaId]);
 
   useEffect(() => {
     loadState();
@@ -460,10 +457,10 @@ export default function ComerForaApp() {
                     <span>iFood para Restaurantes • Gestão Inteligente de Salão</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                    Transforme horários vazios no shopping em lucro seguro
+                    Transforme horários ociosos do seu salão em lucro seguro
                   </h1>
                   <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                    A IA analisa a ociosidade de cada loja e monta campanhas prontas, enquanto o motor determinístico trava qualquer desconto acima do seu limite de CMV.
+                    A IA analisa as janelas de menor movimento da sua loja (rua, polo comercial ou shopping) e monta ofertas prontas, enquanto o motor determinístico trava qualquer desconto acima do seu limite de CMV.
                   </p>
                 </div>
 
@@ -561,7 +558,7 @@ export default function ComerForaApp() {
                         </span>
                       </div>
                       <p className="font-extrabold text-sm text-zinc-900 truncate">{r.name}</p>
-                      <p className="text-xs text-zinc-500 truncate mt-0.5">{mall?.name || r.cuisine}</p>
+                      <p className="text-xs text-zinc-500 truncate mt-0.5">{mall?.neighborhood || mall?.name || r.cuisine}</p>
                       <div className="mt-3 pt-2.5 border-t border-zinc-100 flex items-center justify-between text-[11px] font-bold">
                         <span className="text-[#EA1D2C]">Teto {r.salon_discount_cap}%</span>
                         <span className="text-zinc-500">CMV {r.cmv_percent}%</span>
@@ -646,7 +643,7 @@ export default function ComerForaApp() {
                               </span>
                             </div>
                             <p className="text-xs text-zinc-600 mt-1">
-                              Gera senha rápida de balcão para praça de alimentação e captura opt-in de celular.
+                              Gera senha rápida de balcão para operação ágil e captura opt-in de celular.
                             </p>
                           </button>
 
@@ -700,7 +697,7 @@ export default function ComerForaApp() {
 
                   <div>
                     <label className="block text-xs font-bold text-zinc-600 mb-2">
-                      1. Janela ociosa detectada no shopping:
+                      1. Janela ociosa detectada no salão:
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {restSlots.map((s) => {
@@ -990,20 +987,20 @@ export default function ComerForaApp() {
             </div>
           </>
         ) : (
-          /* CONSUMER APP VIEW — IFOOD STOREFRONT EXPERIENCE */
+          /* CONSUMER APP VIEW — MULTI-ITINERARY IFOOD EXPERIENCE */
           <>
             {/* Red iFood Hero Banner with Large Client Sticker */}
             <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#EA1D2C] via-[#D41423] to-[#990B16] text-white p-6 sm:p-8 shadow-xl">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <div className="inline-flex items-center gap-2 bg-black/20 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-extrabold">
-                    <span>iFood Comer Fora • Experiências Presenciais</span>
+                    <span>iFood Comer Fora • Roteiros & Experiências Presenciais</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                    Onde vamos comer no shopping hoje?
+                    Qual é o seu roteiro para comer fora hoje?
                   </h1>
                   <p className="text-sm sm:text-base text-red-100 leading-relaxed">
-                    Conte seu roteiro em texto livre. Nossa IA combina seu momento com mesas disponíveis agora e calcula seu benefício exclusivo de salão.
+                    Almoço entre reuniões, jantar a dois, happy hour com amigos ou passeio no shopping: conte seu plano em texto livre e a IA encontra o salão ideal com benefício exclusivo.
                   </p>
                 </div>
 
@@ -1019,9 +1016,9 @@ export default function ComerForaApp() {
             <section className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
-                  Restaurantes Participantes no Shopping
+                  Restaurantes Participantes no Comer Fora
                 </h2>
-                <span className="text-xs font-semibold text-zinc-400">Identidade visual de cada parceiro</span>
+                <span className="text-xs font-semibold text-zinc-400">Rua, polos comerciais e shoppings</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {restaurants.map((r) => {
@@ -1075,13 +1072,14 @@ export default function ComerForaApp() {
 
                     <div>
                       <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                        Localização no Shopping
+                        Região ou Polo (Opcional)
                       </label>
                       <select
                         value={selectedMallId}
                         onChange={(e) => setSelectedMallId(e.target.value)}
                         className="w-full border border-zinc-200 rounded-2xl px-3.5 py-2.5 text-sm font-semibold bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
                       >
+                        <option value="">Todos os roteiros (Rua, Escritório e Shoppings)</option>
                         {malls.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name} — {m.neighborhood}
@@ -1093,20 +1091,22 @@ export default function ComerForaApp() {
 
                   <div>
                     <label className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-500 mb-1.5">
-                      Seu plano no shopping
+                      Conte seu roteiro ou ocasião
                     </label>
                     <textarea
                       rows={2}
                       value={planText}
                       onChange={(e) => setPlanText(e.target.value)}
-                      placeholder="Ex: Vou ao cinema às 16h e quero almoçar algo rápido antes..."
+                      placeholder="Ex: Quero um almoço rápido perto do trabalho, um jantar romântico ou comer antes do cinema no shopping..."
                       className="w-full border border-zinc-200 rounded-2xl px-4 py-3 text-sm bg-[#F7F7F8] focus:bg-white focus:border-[#EA1D2C] outline-none"
                     />
                     <div className="flex flex-wrap gap-2 mt-2.5">
                       {[
-                        "Cinema às 16h + almoço rápido",
-                        "Almoço executivo entre reuniões",
-                        "Jantar especial a dois após compras",
+                        "Almoço executivo rápido entre reuniões",
+                        "Jantar especial a dois hoje à noite",
+                        "Happy hour com amigos pós-expediente",
+                        "Almoço em família no fim de semana",
+                        "Cinema às 16h + lanche no shopping",
                       ].map((chip) => (
                         <button
                           key={chip}
@@ -1125,7 +1125,7 @@ export default function ComerForaApp() {
                     disabled={recommending}
                     className="w-full bg-[#EA1D2C] hover:bg-[#C81422] disabled:opacity-50 text-white font-extrabold py-3.5 px-6 rounded-2xl text-sm shadow-md transition cursor-pointer"
                   >
-                    {recommending ? "Concierge IA analisando mesas e benefícios..." : "Encontrar Restaurantes Agora"}
+                    {recommending ? "Concierge IA analisando roteiro e benefícios..." : "Encontrar Restaurantes Agora"}
                   </button>
                 </section>
 
@@ -1404,10 +1404,10 @@ export default function ComerForaApp() {
                     </h3>
                     <ol className="text-xs text-zinc-600 space-y-2.5 list-decimal list-inside leading-relaxed">
                       <li>
-                        Alterne entre personas no topo para comparar quem tem <strong>0 pedidos no delivery</strong> com quem já pede sempre.
+                        Escolha uma persona no topo para comparar quem tem <strong>0 pedidos no delivery</strong> com quem já pede sempre.
                       </li>
                       <li>
-                        Clique em <strong>Encontrar Restaurantes Agora</strong> para ver o ranking da IA e a trava anticanibalização.
+                        Selecione um dos roteiros (trabalho, jantar, happy hour, família ou shopping) e clique em <strong>Encontrar Restaurantes Agora</strong>.
                       </li>
                       <li>
                         Clique em <strong>Ir para o Salão</strong> para simular o check-in no Totem ou QR Code e resgatar seu Giftback.

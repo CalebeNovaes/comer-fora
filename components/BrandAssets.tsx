@@ -3,17 +3,17 @@
 import React, { useState } from "react";
 
 export function IFoodTopLogo() {
-  const [useCustomFile, setUseCustomFile] = useState(true);
+  const [imgFailed, setImgFailed] = useState(false);
 
-  if (useCustomFile) {
+  if (!imgFailed) {
     return (
-      <div className="flex items-center">
+      <div className="flex items-center shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/ifood-logo.png"
           alt="iFood"
-          onError={() => setUseCustomFile(false)}
-          className="h-10 sm:h-11 w-auto object-contain"
+          onError={() => setImgFailed(true)}
+          className="h-9 sm:h-11 w-auto object-contain"
         />
       </div>
     );
@@ -21,35 +21,33 @@ export function IFoodTopLogo() {
 
   return (
     <svg
-      viewBox="0 0 148 76"
+      viewBox="0 0 180 96"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className="h-10 sm:h-12 w-auto"
+      className="h-9 sm:h-11 w-auto shrink-0"
       aria-label="iFood"
     >
       <text
         x="4"
-        y="46"
+        y="54"
         fill="#EA1D2C"
         fontFamily="var(--font-jakarta), system-ui, -apple-system, sans-serif"
         fontWeight="900"
-        fontSize="46"
-        letterSpacing="-2.2"
+        fontStyle="italic"
+        fontSize="58"
+        letterSpacing="-3"
       >
-        iFood
+        ifood
       </text>
       <path
-        d="M18 54C39 68 82 68 108 52"
+        d="M42 66C62 86 98 86 118 66"
         stroke="#EA1D2C"
-        strokeWidth="5.8"
+        strokeWidth="8"
         strokeLinecap="round"
       />
       <path
-        d="M98 48L111 51L105 63"
-        stroke="#EA1D2C"
-        strokeWidth="5.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d="M104 63H123V82"
+        fill="#EA1D2C"
       />
     </svg>
   );
