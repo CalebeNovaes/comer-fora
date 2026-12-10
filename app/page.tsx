@@ -250,7 +250,7 @@ function getHeroHeadline(seasonId: SeasonId): string {
 }
 
 export default function ComerForaApp() {
-  const todayISO = new Date().toISOString().split("T")[0];
+  const [todayISO, setTodayISO] = useState<string>("2026-12-10");
 
   const [tab, setTab] = useState<"partner" | "user">("partner");
   const [partnerSubTab, setPartnerSubTab] = useState<"idle" | "events" | "winback">("idle");
@@ -411,6 +411,10 @@ export default function ComerForaApp() {
   }, []);
 
   useEffect(() => {
+    const liveToday = new Date().toISOString().split("T")[0];
+    setTodayISO(liveToday);
+    setIdlePromoDate((prev) => prev || liveToday);
+    setReservationDate((prev) => prev || liveToday);
     loadState();
   }, [loadState]);
 
